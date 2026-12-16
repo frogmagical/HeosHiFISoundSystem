@@ -6,8 +6,7 @@
 <button id="scan">M1を検出</button>
 <label>検出したM1<select id="devices"><option value="">未選択</option></select></label>
 <label>固定するシリアル番号<input id="serial" autocomplete="off"></label>
-<label>最大音量（HEOS level、0〜100）<input id="maximum" type="number" min="0" max="100" step="1" placeholder="未設定では操作不可"></label>
 <label><input id="enabled" type="checkbox"> プラグインからの操作を有効にする</label>
-<small>1操作の増加は最大1段階。最大音量はプラグイン経由の操作に適用されます。HEOS levelはdBではありません。iPhoneで上限を超えた場合のミュート解除は拒否します。</small>
+<small>通常音量はHEOS値の0〜100をそのまま操作・表示します。1操作は1段階。本体の最大音量（Volume Limit）はiPhoneのHEOSアプリで設定してください。このプラグインは本体上限を取得・変更しません。旧設定からの移行時は操作無効になります。</small>
 <p><button id="save">保存</button></p><p id="message" role="status"></p>
 <script src="inspector.js"></script></body></html>

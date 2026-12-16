@@ -13,7 +13,6 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
     if (!payload) return;
     if (payload.kind === 'config') {
       el('serial').value = payload.config.serial;
-      el('maximum').value = payload.config.maximumVolume ?? '';
       el('enabled').checked = payload.config.writesEnabled;
       el('localAddress').value = payload.config.localAddress;
       if (payload.saved) el('message').textContent = '保存しました。機器の状態を確認しています。';
@@ -30,8 +29,5 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
 el('devices').onchange = () => { el('serial').value = el('devices').value; };
 el('scan').onclick = () => { el('scan').disabled = true; el('message').textContent = '検出中…'; send({ kind: 'scan', localAddress: el('localAddress').value }); };
 el('save').onclick = () => {
-  const raw = el('maximum').value;
-  const maximumVolume = raw === '' ? null : Number(raw);
-  if (maximumVolume !== null && (!Number.isInteger(maximumVolume) || maximumVolume < 0 || maximumVolume > 100)) { el('message').textContent = '最大音量を0〜100の整数で指定してください。'; return; }
-  send({ kind: 'save', config: { serial: el('serial').value, localAddress: el('localAddress').value, maximumVolume, writesEnabled: el('enabled').checked } });
+  send({ kind: 'save', config: { schemaVersion: 2, serial: el('serial').value, localAddress: el('localAddress').value, writesEnabled: el('enabled').checked } });
 };

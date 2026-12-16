@@ -2,14 +2,15 @@ import { EventEmitter } from 'node:events';
 import { networkInterfaces } from 'node:os';
 import { Observer, Session, discover, parameters, type State, type SessionOptions, type ObserverOptions, type Player } from '../../../src/heos-events.cjs';
 
-export type Config = { serial: string; maximumVolume: number | null; writesEnabled: boolean; localAddress: string };
-export const defaults: Config = { serial: '', maximumVolume: null, writesEnabled: false, localAddress: '' };
+export type Config = { schemaVersion: 2; serial: string; writesEnabled: boolean; localAddress: string };
+export const defaults: Config = { schemaVersion: 2, serial: '', writesEnabled: false, localAddress: '' };
 export function normalize(value: unknown): Config {
   const c = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   return {
+    schemaVersion: 2,
     serial: typeof c.serial === 'string' ? c.serial.trim() : '',
-    maximumVolume: Number.isInteger(c.maximumVolume) && Number(c.maximumVolume) >= 0 && Number(c.maximumVolume) <= 100 ? Number(c.maximumVolume) : null,
-    writesEnabled: c.writesEnabled === true,
+    // A legacy cap must never silently become unrestricted enabled control.
+    writesEnabled: c.schemaVersion === 2 && !Object.hasOwn(c, 'maximumVolume') && c.writesEnabled === true,
     localAddress: typeof c.localAddress === 'string' ? c.localAddress.trim() : ''
   };
 }
@@ -87,7 +88,7 @@ export class M1Controller extends EventEmitter {
   }
   private writable(): State {
     const state = this.ready();
-    if (!this.config.writesEnabled || this.config.maximumVolume === null) throw new Error('操作無効または最大音量未設定');
+    if (!this.config.writesEnabled) throw new Error('操作無効');
     return state;
   }
   private fresh(state: State, field: 'volume' | 'mute') {
@@ -104,11 +105,10 @@ export class M1Controller extends EventEmitter {
     if (!Number.isInteger(volume) || Number(volume) < 0 || Number(volume) > 100) throw new Error('音量不明');
     if (command === 'player/set_volume') {
       const next = Number(fields.level);
-      if (ticket.kind !== 'volume' || !Number.isInteger(next) || next < 0 || next > this.config.maximumVolume! || next > Number(volume) + 1) throw new Error('音量制限');
+      if (ticket.kind !== 'volume' || !Number.isInteger(next) || next < 0 || next > 100 || next > Number(volume) + 1) throw new Error('音量制限');
     } else {
       this.fresh(state, 'mute');
       if (ticket.kind !== 'mute' || !['on', 'off'].includes(state.amplifier.mute || '')) throw new Error('ミュート状態不明');
-      if (fields.state === 'off' && Number(volume) > this.config.maximumVolume!) throw new Error('上限超過時の解除禁止');
     }
     ticket.consumed = true;
   }
@@ -162,8 +162,8 @@ export class M1Controller extends EventEmitter {
       if (kind === 'volume') {
         if (!delta) return false;
         const current = state.amplifier.volume!;
-        if (delta > 0 && current >= this.config.maximumVolume!) return false;
-        const next = Math.max(0, Math.min(this.config.maximumVolume!, current + delta));
+        if (delta > 0 && current >= 100) return false;
+        const next = Math.max(0, Math.min(100, current + delta));
         if (next === current) return false;
         uri = `player/set_volume?pid=${ticket.pid}&level=${next}`;
       } else uri = `player/set_mute?pid=${ticket.pid}&state=${state.amplifier.mute === 'on' ? 'off' : 'on'}`;
@@ -197,6 +197,6 @@ export function feedback(state: State | undefined, config: Config) {
   const known = !!state && state.connection === 'ready' && !state.stale && Number.isInteger(state.amplifier.volume) && ['on', 'off'].includes(state.amplifier.mute || '');
   return {
     title: 'MODEL M1', value: known ? String(state!.amplifier.volume) : '--',
-    status: !known ? '接続・状態確認中' : state!.amplifier.mute === 'on' ? 'MUTE' : !config.writesEnabled || config.maximumVolume === null ? '操作無効' : `上限 ${config.maximumVolume}`
+    status: !known ? '接続・状態確認中' : state!.amplifier.mute === 'on' ? 'MUTE' : !config.writesEnabled ? '操作無効' : '操作有効'
   };
 }

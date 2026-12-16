@@ -44,7 +44,7 @@ async function fixture(t, custom) {
   return { sockets, commands, writes, device, event, port: server.address().port };
 }
 async function controller(t, f, config = {}, options = {}) {
-  const c = new M1Controller(normalize({ serial: 'SYNTHETIC-M1', maximumVolume: 20, writesEnabled: true, ...config }), {
+  const c = new M1Controller(normalize({ schemaVersion: 2, serial: 'SYNTHETIC-M1', writesEnabled: true, ...config }), {
     port: f.port, resolve: async () => ['127.0.0.1'], timeoutMs: 250, backoffMs: 10, maxBackoffMs: 20, heartbeatMs: 500, pollMs: 1000, ...options
   });
   void c.start(); t.after(() => c.stop());
@@ -52,13 +52,21 @@ async function controller(t, f, config = {}, options = {}) {
   return c;
 }
 
-test('invalid safety settings fail closed; level zero is a valid maximum', () => {
-  for (const maximumVolume of [null, '20', NaN, -1, 101, 10.5]) assert.equal(normalize({ maximumVolume, writesEnabled: 'true' }).maximumVolume, null);
-  assert.equal(normalize({ maximumVolume: 0, writesEnabled: true }).maximumVolume, 0);
-  assert.equal(normalize({ writesEnabled: 'true' }).writesEnabled, false);
+test('legacy caps are removed with controls disabled; current settings are idempotent', () => {
+  for (const maximumVolume of [null, 0, 20, 100, '20', NaN]) {
+    const migrated = normalize({ serial: 'SYNTHETIC-M1', maximumVolume, writesEnabled: true, localAddress: '127.0.0.1' });
+    assert.equal(migrated.writesEnabled, false);
+    assert.equal(Object.hasOwn(migrated, 'maximumVolume'), false);
+    assert.equal(migrated.serial, 'SYNTHETIC-M1');
+    assert.equal(migrated.localAddress, '127.0.0.1');
+    assert.deepEqual(normalize(migrated), migrated);
+  }
+  assert.equal(normalize({ writesEnabled: true }).writesEnabled, false);
+  assert.equal(normalize({ schemaVersion: 2, writesEnabled: 'true' }).writesEnabled, false);
+  assert.equal(normalize({ schemaVersion: 2, writesEnabled: true }).writesEnabled, true);
 });
 
-for (const config of [{ writesEnabled: false }, { maximumVolume: null }]) {
+for (const config of [{ writesEnabled: false }, { schemaVersion: undefined, maximumVolume: 20 }]) {
   test(`disabled controls: ${JSON.stringify(config)}`, async t => {
     const f = await fixture(t), c = await controller(t, f, config);
     assert.equal(c.rotate(1), false); assert.equal(await c.toggleMute(), false);
@@ -86,20 +94,33 @@ test('hundreds of rotation ticks coalesce; write rate and increase are bounded',
   assert.ok(f.writes[1].at - f.writes[0].at >= 190);
   assert.equal(f.device.volume, 12);
 });
-test('maximum is enforced, downward control above externally selected maximum clamps safely', async t => {
-  const f = await fixture(t); f.device.volume = 19;
+test('ordinary HEOS levels pass 20 without scaling or clamping external values', async t => {
+  const f = await fixture(t); f.device.volume = 20;
   const c = await controller(t, f);
-  c.rotate(10); await until(() => f.device.volume === 20); await sleep(50);
-  c.rotate(10); await sleep(300); assert.equal(f.writes.length, 1);
+  c.rotate(1); await until(() => f.device.volume === 21); await sleep(50);
   f.device.volume = 40;
   f.event([...f.sockets][0], 'player_volume_changed', 'level=40&mute=off');
   await until(() => c.snapshot().amplifier.volume === 40);
-  c.rotate(-1); await until(() => f.device.volume === 20);
-  assert.ok(f.writes.every(w => Number(new URLSearchParams(w.uri.split('?')[1]).get('level')) <= 20));
+  assert.equal(feedback(c.snapshot(), c.config).value, '40');
+  c.rotate(-1); await until(() => f.device.volume === 39);
+  assert.deepEqual(f.writes.map(w => new URLSearchParams(w.uri.split('?')[1]).get('level')), ['21', '39']);
 });
-test('bare write API cannot bypass the controller ticket or maximum', async t => {
+
+test('ordinary volume reaches 0 and 100 and never leaves that range', async t => {
+  const f = await fixture(t); f.device.volume = 99;
+  const c = await controller(t, f);
+  c.rotate(1); await until(() => f.device.volume === 100); await sleep(50);
+  c.rotate(1); await sleep(300); assert.equal(f.writes.length, 1);
+  f.device.volume = 1;
+  f.event([...f.sockets][0], 'player_volume_changed', 'level=1&mute=off');
+  await until(() => c.snapshot().amplifier.volume === 1);
+  c.rotate(-1); await until(() => f.device.volume === 0); await sleep(50);
+  c.rotate(-1); await sleep(300); assert.equal(f.writes.length, 2);
+  assert.deepEqual(f.writes.map(w => new URLSearchParams(w.uri.split('?')[1]).get('level')), ['100', '0']);
+});
+test('bare write API cannot bypass the controller ticket or command range', async t => {
   const f = await fixture(t), c = await controller(t, f);
-  for (const uri of ['player/set_volume?pid=-123&level=100', 'player/set_volume?pid=-123&level=11', 'player/set_mute?pid=-123&state=off', 'system/reboot', 'player/volume_up?pid=-123&step=10']) await assert.rejects(c.observer.session.command(uri));
+  for (const uri of ['player/set_volume?pid=-123&level=-1', 'player/set_volume?pid=-123&level=101', 'player/set_volume?pid=-123&level=100', 'player/set_volume?pid=-123&level=11', 'player/set_mute?pid=-123&state=off', 'system/reboot', 'player/volume_up?pid=-123&step=10']) await assert.rejects(c.observer.session.command(uri));
   assert.equal(f.writes.length, 0);
 });
 test('external mute/volume event changes the display; unknown/stale values are hidden', async t => {
@@ -129,10 +150,13 @@ test('timed out write and queued turns are not resent after reconnect', async t 
   await sleep(300);
   assert.equal(f.writes.length, 1);
 });
-test('unmute is rejected above the configured maximum', async t => {
+test('known mute can be released at HEOS level 50 without an independent cap', async t => {
   const f = await fixture(t); f.device.volume = 50; f.device.mute = 'on';
   const c = await controller(t, f);
-  assert.equal(await c.toggleMute(), false); assert.equal(f.writes.length, 0);
+  assert.equal(await c.toggleMute(), true);
+  assert.equal(f.writes.length, 1);
+  assert.equal(f.device.volume, 50);
+  assert.equal(f.device.mute, 'off');
   assert.equal(c.snapshot().connection, 'ready');
   assert.equal(c.snapshot().generation, 1);
 });
@@ -161,14 +185,16 @@ test('saved settings survive a controller restart with no implicit writes', asyn
   const saved = JSON.parse(JSON.stringify(c.config)); await c.stop();
   const next = await controller(t, f, saved);
   assert.equal(next.config.serial, 'SYNTHETIC-M1');
-  assert.equal(next.config.maximumVolume, 20);
+  assert.equal(next.config.schemaVersion, 2);
+  assert.equal(next.config.writesEnabled, true);
+  assert.equal(Object.hasOwn(next.config, 'maximumVolume'), false);
   assert.equal(next.snapshot().amplifier.volume, 10);
   assert.equal(f.writes.length, 0);
 });
 
 test('a mismatching serial is never subscribed or writable', async t => {
   const f = await fixture(t); f.device.serial = 'OTHER-SYNTHETIC';
-  const c = new M1Controller(normalize({ serial: 'SYNTHETIC-M1', maximumVolume: 20, writesEnabled: true }), {
+  const c = new M1Controller(normalize({ schemaVersion: 2, serial: 'SYNTHETIC-M1', writesEnabled: true }), {
     port: f.port, resolve: async () => ['127.0.0.1'], backoffMs: 10, maxBackoffMs: 20
   });
   void c.start(); t.after(() => c.stop());
@@ -180,9 +206,9 @@ test('a mismatching serial is never subscribed or writable', async t => {
 test('settings replacement stops old pending turns before a new controller starts', async t => {
   const f = await fixture(t), old = await controller(t, f);
   old.rotate(1); await old.stop();
-  const next = await controller(t, f, { maximumVolume: 5 });
+  const next = await controller(t, f, { writesEnabled: false });
   await sleep(300);
-  assert.equal(old.rotate(1), false); assert.equal(next.config.maximumVolume, 5);
+  assert.equal(old.rotate(1), false); assert.equal(next.config.writesEnabled, false);
   assert.equal(f.writes.length, 0);
 });
 test('the send-time guard rechecks an external change after preflight', async t => {

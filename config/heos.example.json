@@ -15,7 +15,6 @@
   },
   "safety": {
     "writesEnabled": false,
-    "maximumVolume": null,
     "maximumIncreasePerAction": 1
   }
 }

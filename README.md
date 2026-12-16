@@ -6,7 +6,9 @@ Marantz MODEL M1とKEF LS50 Metaを中心に、Windows PCからのネットワ�
 
 ## 現在の到達点
 
-2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。v0.1.1.0で型検査・公式パッケージ化と合計43件の自動テストが成功し、Stream Deckへの標準導入、ダイヤル配置、実機読み取りと一致する現在音量の表示まで確認しました。現在は操作無効の表示で、プラグインによる実機の音量/ミュート変更は未試験です。
+2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。旧v0.1.1.0で型検査・公式パッケージ化と合計43件の自動テストが成功し、Stream Deckへの標準導入、ダイヤル配置、実機読み取りと一致する現在音量の表示まで確認しました。当該確認時は操作無効の表示で、プラグインによる実機の音量/ミュート変更は未試験です。
+
+現在のソースはv0.2.0.0です。通常音量はHEOS値の0〜100をそのまま扱い、旧ソフトウェア上限欄を削除しました。本体Volume LimitはユーザーがiPhoneのHEOSアプリで管理します。UPnP・XML依存は追加しません。旧設定は操作無効へ移行します。新版は未導入です。[音量モデルとUPnP調査](docs/m1-volume-model.md)を参照してください。
 
 開発・導入前の確認は [プラグインREADME](streamdeck/m1/README.md)、採用方式と検証境界は [Phase 4設計](docs/streamdeck-mvp.md)を参照してください。従来の調査スクリプトは引き続き観測専用です。
 
@@ -24,7 +26,7 @@ Windows PowerShell 5.1と標準.NETを使用します。追加インストール
 
 結果は `logs/heos-assessment.local.json` に上書き保存されます。IP、シリアル、機器名、サービス利用者名、楽曲情報を含み得るため非公開扱いです。成功セッションが1件以上なら終了コード0、それ以外は1です。各セッションの `Successful` と `Commands` で部分的失敗も確認してください。機器が検出されない場合、LAN接続・VPN・マルチキャスト経路を確認します。スクリプトはファイアウォールやWindows設定を変更しません。
 
-`config/heos.example.json` を `config/heos.local.json` にコピーして実環境値を設定します。接続テストはJSONを読み込まず引数を使い、イベントモニターはJSON内のモデルとシリアル・接続/検出設定を読みます。最大音量の `null` は未決定を表し、将来の実装は上限未設定なら書き込みを拒否する方針です。
+`config/heos.example.json` を `config/heos.local.json` にコピーして実環境値を設定します。接続テストはJSONを読み込まず引数を使い、イベントモニターはJSON内のモデルとシリアル・接続/検出設定を読みます。このテンプレートは観測用で、プラグインの設定はStream Deck内に別途保存します。本体Volume Limitはどちらの設定にも含めません。
 
 ## イベント観測
 
@@ -59,7 +61,7 @@ git diff --check
 
 独自プラグインは `streamdeck/m1` で `npm test`、`npm run validate`、`npm run pack` を実行します。承認済み開発依存をプロジェクト内へ導入し、グローバル導入は不要です。成果物はGit除外の `streamdeck/m1/dist/` に生成されます。
 
-全回帰・型検査・ビルド・パッケージ内容の確認をまとめて行う場合は、ルートで `.\scripts\Test-M1Plugin.ps1` を実行します。[実機受入手順](docs/m1-acceptance.md)には、帰席後の承認・上限設定と未実施の試験項目をまとめています。
+全回帰・型検査・ビルド・パッケージ内容の確認をまとめて行う場合は、ルートで `.\scripts\Test-M1Plugin.ps1` を実行します。[実機受入手順](docs/m1-acceptance.md)には、新版導入の承認・HEOSアプリでの本体上限設定確認と未実施の試験項目をまとめています。
 
 詳細は [実機調査](docs/heos-assessment.md)、[API](docs/heos-api.md)、[設計](docs/architecture.md)、[Stream Deck比較](streamdeck/README.md)、[ロードマップ](docs/roadmap.md)を参照してください。
 

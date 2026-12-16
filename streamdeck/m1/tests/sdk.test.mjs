@@ -11,13 +11,13 @@ async function until(predicate) { const end = Date.now() + 5000; while (!predica
 test('official SDK registration, unknown display, dial events and persisted settings after restart', async t => {
   const host = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await new Promise(resolve => host.once('listening', resolve));
-  let saved = { serial: '', maximumVolume: null, writesEnabled: false, localAddress: '' };
+  let saved = { serial: '', maximumVolume: 20, writesEnabled: true, localAddress: '' };
   const action = 'com.frogmagical.heosm1.volume', context = 'synthetic-action', device = 'synthetic-deck';
   const clients = [];
   t.after(async () => { for (const c of clients) c.kill('SIGKILL'); for (const s of host.clients) s.terminate(); await new Promise(resolve => host.close(resolve)); });
   async function start() {
     const info = { application: { language: 'ja', platform: 'windows', platformVersion: '10', version: '8.0.0.24582' },
-      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.1.0.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
+      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.2.0.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
     const messages = []; let socket, errors = '';
     const connected = new Promise(resolve => host.once('connection', s => {
       socket = s;
@@ -42,14 +42,17 @@ test('official SDK registration, unknown display, dial events and persisted sett
   }
   const first = await start();
   assert.ok(first.messages.some(m => m.event === 'registerPlugin'));
+  await until(() => saved.schemaVersion === 2 && !Object.hasOwn(saved, 'maximumVolume'));
+  assert.equal(saved.writesEnabled, false);
   first.send('dialRotate', { ticks: 200, pressed: false }); first.send('dialUp', { pressed: false });
   await until(() => first.messages.filter(m => m.event === 'showAlert').length >= 2);
-  first.send('sendToPlugin', { kind: 'save', config: { ...saved, maximumVolume: 18 } });
-  await until(() => saved.maximumVolume === 18);
+  first.send('sendToPlugin', { kind: 'save', config: { ...saved, writesEnabled: true } });
+  await until(() => saved.writesEnabled === true);
   first.child.kill('SIGKILL');
   const second = await start();
   const restored = second.messages.find(m => m.event === 'sendToPropertyInspector' && m.payload.kind === 'config');
-  assert.equal(restored.payload.config.maximumVolume, 18);
-  assert.equal(restored.payload.config.writesEnabled, false);
+  assert.equal(restored.payload.config.schemaVersion, 2);
+  assert.equal(Object.hasOwn(restored.payload.config, 'maximumVolume'), false);
+  assert.equal(restored.payload.config.writesEnabled, true);
   assert.ok(second.messages.filter(m => m.event === 'setFeedback').every(m => m.payload.value === '--'));
 });

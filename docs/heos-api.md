@@ -22,7 +22,7 @@
 
 | 機能 | HEOS候補 | 留意点 |
 | --- | --- | --- |
-| 音量設定/増減 | `player/set_volume` / `volume_up` / `volume_down` | 上限・変化幅のローカルガード必須 |
+| 音量設定/増減 | `player/set_volume` / `volume_up` / `volume_down` | 0〜100の値域・変化幅を検査。MVPはset_volumeを使用し、本体上限によるクライアント側制限はしない |
 | ミュート | `player/set_mute` / `toggle_mute` | 再送で反転しない設計 |
 | 再生/一時停止 | `player/set_play_state` | ソース依存 |
 | 次/前 | `player/play_next` / `play_previous` | ソースや曲種で可否が異なる |
@@ -45,3 +45,5 @@ Phase 3の別モジュールでは受信ループで応答とイベントを分�
 [M1公式の電源管理説明](https://manuals.marantz.com/ModelM1/ALL/EN/PCIRSYoxzxztxf.php)にはNetwork Standby、自動復帰、Deep Standbyが記載される。読み取りポーリングが省電力に与える影響を後で測る。
 
 [HiFi ControlのHEOS説明](https://hificontrol.com/kb/device-plugins/heos)のTCP 23電源操作はAVレシーバー向けであり、M1対応の根拠にはしない。[M1製品ページ](https://www.marantz.com/en/product/amplifiers/model-m1/MODELM1.html)には外部制御システム対応の記載があるが、今回M1固有の公開IP電源コマンドは確定できていない。次段階で公式のカスタムインテグレーション資料・機器の公開UPnPサービス記述を確認する。未確認のAVRコマンドを試送信しない。
+
+本体ACTサービスのGetVolumeLimit / SetVolumeLimitの発見は [音量モデル](m1-volume-model.md)へ記録した。読み取り成功と設定対応は区別する。UPnP最大音量・EQ等は将来調査であり、MVPの依存・操作条件にしない。

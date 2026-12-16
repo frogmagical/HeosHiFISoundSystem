@@ -7,12 +7,18 @@ let configuration = Promise.resolve();
 
 function configure(value: unknown) {
   const next = normalize(value);
+  const original = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const migrating = original.schemaVersion !== 2 || Object.hasOwn(original, 'maximumVolume');
   configuration = configuration.then(async () => {
-    if (JSON.stringify(next) === JSON.stringify(config) && controller) return;
+    if (JSON.stringify(next) === JSON.stringify(config) && controller && !migrating) return;
     const previous = controller;
     controller = undefined;
     await previous?.stop();
     config = next;
+    if (migrating) {
+      // Persist removal of the old cap, with controls disabled; never send a device setting.
+      await streamDeck.settings.setGlobalSettings(config);
+    }
     if (config.serial) {
       controller = new M1Controller(config);
       controller.on('state', () => { void volume.render(); });
