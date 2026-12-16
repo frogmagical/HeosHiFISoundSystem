@@ -9,6 +9,6 @@
 - メーカー公式仕様、実測、推測・設計案、未検証を区別する。参照URLと確認日を残す。AVRの仕様をMODEL M1へ無条件に適用しない。
 - IPは接続先であって機器IDではない。SSDP再検出、モデル・シリアル照合、再接続後の状態再取得を前提に設計する。
 - 書き込み機能を追加する際は、ユーザーが決めた最大音量、増加幅、鮮度確認、機器ID照合を必須にする。切断中の操作を再送しない。
-- `node --test tests/heos-readonly.test.cjs` と `git diff --check` を実行する。ネットワーク処理変更時はタイムアウト、分割受信、切断、HEOSエラー、機器誤認の検証を維持する。
+- `node --test tests/heos-events.test.cjs tests/heos-readonly.test.cjs` と `git diff --check` を実行する。ネットワーク処理変更時はタイムアウト、分割受信、切断、HEOSエラー、機器誤認の検証を維持する。
 - 意味のある単位でConventional Commitsを使用。force pushは禁止。リモートへのPushはユーザー承認後のみ。
 - 設計資料も実装と同時に更新する。Data PlaneとControl Planeの責務を維持する。

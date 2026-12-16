@@ -18,7 +18,7 @@
 | `player/get_now_playing_media?pid=PLAYER_ID` | §4.2.5 | success、楽曲メタデータ取得 |
 | `browse/get_music_sources` | §4.4.1 | success、ソース一覧取得 |
 
-## 将来の操作候補（実機未実行）
+## 将来の操作候補と監視（アンプ操作は未実行）
 
 | 機能 | HEOS候補 | 留意点 |
 | --- | --- | --- |
@@ -26,10 +26,10 @@
 | ミュート | `player/set_mute` / `toggle_mute` | 再送で反転しない設計 |
 | 再生/一時停止 | `player/set_play_state` | ソース依存 |
 | 次/前 | `player/play_next` / `play_previous` | ソースや曲種で可否が異なる |
-| 入力取得 | now-playingのsid/mid + `browse/browse` による外部入力列挙 | `get_music_sources` は物理入力一覧ではない。M1固有の識別対応は未検証 |
+| 入力取得 | now-playingのsid/mid + `browse/browse` による外部入力列挙 | `get_music_sources` は物理入力一覧ではない。Phase 3で選択入力の光/アナログ/TV識別子を実測。全入力列挙は未実施 |
 | 入力切替 | `browse/play_input` | 入力名を実機の読み取りで確定してから実装 |
-| 状態通知 | `system/register_for_change_events?enable=on` | 接続内の通知登録。今回未実行 |
-| 接続維持 | `system/heart_beat` | 実測間隔・省電力への影響は未検証 |
+| 状態通知 | `system/register_for_change_events?enable=on` | Phase 3でon/off成功と外部操作の通知を実測 |
+| 接続維持 | `system/heart_beat` | Phase 3で通知と並行した応答を実測。省電力への影響は未検証 |
 | 電源/スタンバイ | 参照CLIに汎用電源コマンドを確認できず | rebootを電源OFFとして扱わない |
 
 ## 通信と実装境界
@@ -38,7 +38,7 @@
 
 接続・応答は既定4秒で期限切れにする。破損JSON、EOF、タイムアウト時にはセッションを閉じ、後続処理を止める。HEOSのfail応答は保存し、残りの読み取りも実施して調査全体を失敗扱いにする。自動再試行は現在未実装。大量の改行なしデータに対する厳密な受信バッファ制限は今後の常駐実装で追加する（現在の長さ検査は行受信後）。
 
-将来は受信ループで応答とイベントを分配する。`player_volume_changed` は音量とミュートを含む。再生・メディア変更イベントをキャッシュへ反映し、不足フィールドは読み取りで補完する。外部操作同期は実機未検証。
+Phase 3の別モジュールでは受信ループで応答とイベントを分配する。`player_volume_changed` は音量とミュートを含む。再生・メディア変更イベントをキャッシュへ反映し、不足フィールドは読み取りで補完する。外部操作通知の実測と入力遷移中のunknownは [イベント検証](heos-events.md)に記録した。初期PowerShell接続テストは引き続き単発の読み取り専用として残す。
 
 ## 電源・他インターフェース
 

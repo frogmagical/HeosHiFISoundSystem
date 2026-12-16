@@ -6,7 +6,7 @@ Marantz MODEL M1とKEF LS50 Metaを中心に、Windows PCからのネットワ�
 
 ## 現在の到達点
 
-2026-12-16、Windows PowerShell 5.1でSSDP検出、TCP 1255接続、指定のHEOS読み取り7コマンドの成功を実機確認しました。現在の実装は読み取り専用です。操作・イベント同期・常駐監視・Stream Deck連携は設計段階です。
+2026-12-16、SSDP検出、TCP 1255接続、指定のHEOS読み取り7コマンドに加え、イベント購読・解除、音量/ミュート/再生/曲/入力変更通知、クライアント切断後の再購読と状態再取得を実機確認しました。現在の実装は観測専用です。操作・常駐運用・Stream Deck連携は未実装。通常操作はHiFi Controlを第一候補に、導入前の要件評価をまとめています。
 
 ## 調査の再実行
 
@@ -22,7 +22,17 @@ Windows PowerShell 5.1と標準.NETを使用します。追加インストール
 
 結果は `logs/heos-assessment.local.json` に上書き保存されます。IP、シリアル、機器名、サービス利用者名、楽曲情報を含み得るため非公開扱いです。成功セッションが1件以上なら終了コード0、それ以外は1です。各セッションの `Successful` と `Commands` で部分的失敗も確認してください。機器が検出されない場合、LAN接続・VPN・マルチキャスト経路を確認します。スクリプトはファイアウォールやWindows設定を変更しません。
 
-`config/heos.example.json` は将来の制御設定の雛形です。実環境用は `config/heos.local.json` にコピーします。現スクリプトはJSONを読み込まず、引数で設定します。最大音量の `null` は未決定を表し、将来の実装は上限未設定なら書き込みを拒否する方針です。
+`config/heos.example.json` を `config/heos.local.json` にコピーして実環境値を設定します。接続テストはJSONを読み込まず引数を使い、イベントモニターはJSON内のモデルとシリアル・接続/検出設定を読みます。最大音量の `null` は未決定を表し、将来の実装は上限未設定なら書き込みを拒否する方針です。
+
+## イベント観測
+
+PowerShellと既存Node.jsの標準機能を使用します。ローカル設定の `device.serial` が必須です。
+
+```powershell
+.\scripts\Watch-HeosEvents.ps1 -DurationSeconds 300
+```
+
+ready後にiPhoneで操作すると、通知と再取得した状態をGit除外のJSONLへ記録します。終了はコンソールに `stop` を入力します。イベント購読、heartbeat、読み取り以外のコマンドは拒否します。電源状態は不明値のまま保持します。入力切り替え時の `unknown` は不明な再生状態として扱います。詳しい実測範囲と再実行方法は [イベント検証](docs/heos-events.md)を参照してください。
 
 ## 構成
 
@@ -41,11 +51,13 @@ Windows PowerShell 5.1と標準.NETを使用します。追加インストール
 インストール済みのNode.js 24とWindows PowerShellを使用し、依存パッケージなしでローカル模擬サーバーを起動します。アンプには接続しません。
 
 ```powershell
-node --test tests/heos-readonly.test.cjs
+node --test tests/heos-events.test.cjs tests/heos-readonly.test.cjs
 git diff --check
 ```
 
 詳細は [実機調査](docs/heos-assessment.md)、[API](docs/heos-api.md)、[設計](docs/architecture.md)、[Stream Deck比較](streamdeck/README.md)、[ロードマップ](docs/roadmap.md)を参照してください。
+
+Phase 3の成果は [イベント](docs/heos-events.md)、[状態管理](docs/state-management.md)、[HiFi Control評価](docs/hificontrol-assessment.md)、[A/B/C方式比較と推奨](docs/implementation-options.md)にまとめています。
 
 ## Git運用
 
