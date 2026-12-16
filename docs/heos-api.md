@@ -42,6 +42,8 @@ Phase 3の別モジュールでは受信ループで応答とイベントを分�
 
 ## 電源・他インターフェース
 
+2026-12-16追加調査（読み取りのみ）: HEOS CLIとUPnP（ACT、ZoneControl、GroupControl、RenderingControl等の全アクション名）に電源/スタンバイ操作はない。M1はTCP 23を開いており、Denon/Marantz AVRの制御プロトコルで問い合わせ `PW?<CR>` に `PWON<CR>` を返した（`ZM?` は無応答）。承認後の実機試験で `PWSTANDBY<CR>` を送ると `PWSTANDBY` を返してスタンバイへ移行し、10秒後・30秒後の `PW?` も `PWSTANDBY` を返した（1回目の試験は直後の音量ダイヤル操作で復帰したため無効）。スタンバイ中の音量操作で復帰し得る。`PWON` による復帰は未試験。AVRでは同時接続が1本に制限されるため、使う場合はコマンドごとに接続・切断する想定。ポート80は自己署名HTTPSへ転送、8080は無応答。
+
 [M1公式の電源管理説明](https://manuals.marantz.com/ModelM1/ALL/EN/PCIRSYoxzxztxf.php)にはNetwork Standby、自動復帰、Deep Standbyが記載される。読み取りポーリングが省電力に与える影響を後で測る。
 
 [HiFi ControlのHEOS説明](https://hificontrol.com/kb/device-plugins/heos)のTCP 23電源操作はAVレシーバー向けであり、M1対応の根拠にはしない。[M1製品ページ](https://www.marantz.com/en/product/amplifiers/model-m1/MODELM1.html)には外部制御システム対応の記載があるが、今回M1固有の公開IP電源コマンドは確定できていない。次段階で公式のカスタムインテグレーション資料・機器の公開UPnPサービス記述を確認する。未確認のAVRコマンドを試送信しない。

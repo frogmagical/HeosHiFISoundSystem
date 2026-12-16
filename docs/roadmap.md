@@ -34,7 +34,7 @@ DDCの到着状況や実機環境は次回作業開始時にユーザーへ確�
 | 項目 | 状況 |
 | --- | --- |
 | Bluetooth入力切替 | 実機の入力一覧に列挙されず、制御方法未確定 |
-| 電源・スタンバイ | M1で確実なコマンドを確認できず未確定。ampPower/rebootを代用しない |
+| 電源・スタンバイ | HEOS CLI/UPnPには無し。TCP 23のAVR制御プロトコルで `PW?`（状態）と `PWSTANDBY`（スタンバイ）を実機確認（[API調査](heos-api.md)）。`PWON` による復帰は未試験。次期機能候補。ampPower/rebootを代用しない |
 | Volume Limit変更 | 読取/表示のみ実装。UPnPの値域・意味が未確定（[音量モデル](m1-volume-model.md)） |
 | 一部EQプリセット | 変更方法未検証 |
 | Dialog Enhancer / Night Mode | 変更方法未検証 |
