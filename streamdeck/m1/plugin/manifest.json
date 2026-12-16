@@ -56,7 +56,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/mute"
+          "Image": "imgs/actions/mute",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -71,7 +72,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume-up"
+          "Image": "imgs/actions/volume-up",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -86,7 +88,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume-down"
+          "Image": "imgs/actions/volume-down",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -101,7 +104,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/optical"
+          "Image": "imgs/actions/optical",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -116,7 +120,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/hdmi"
+          "Image": "imgs/actions/hdmi",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -131,7 +136,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/analog"
+          "Image": "imgs/actions/analog",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -146,7 +152,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/heos-queue"
+          "Image": "imgs/actions/heos-queue",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -183,7 +190,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/play"
+          "Image": "imgs/actions/play",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -198,7 +206,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/pause"
+          "Image": "imgs/actions/pause",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -213,7 +222,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/play-pause"
+          "Image": "imgs/actions/play-pause",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -228,7 +238,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/previous-track"
+          "Image": "imgs/actions/previous-track",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -243,7 +254,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/next-track"
+          "Image": "imgs/actions/next-track",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -259,7 +271,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/nowplaying"
+          "Image": "imgs/actions/nowplaying",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -283,7 +296,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/current-input"
+          "Image": "imgs/actions/current-input",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -307,7 +321,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume-limit"
+          "Image": "imgs/actions/volume-limit",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -331,7 +346,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/bass"
+          "Image": "imgs/actions/bass",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -354,7 +370,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/treble"
+          "Image": "imgs/actions/treble",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -376,7 +393,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/direct"
+          "Image": "imgs/actions/direct",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -391,7 +409,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/bass-boost"
+          "Image": "imgs/actions/bass-boost",
+          "TitleAlignment": "bottom"
         }
       ]
     },
@@ -407,7 +426,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/sound-mode"
+          "Image": "imgs/actions/sound-mode",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -430,7 +450,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/digital-filter"
+          "Image": "imgs/actions/digital-filter",
+          "TitleAlignment": "bottom"
         }
       ],
       "Encoder": {
@@ -453,7 +474,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume"
+          "Image": "imgs/actions/volume",
+          "TitleAlignment": "bottom"
         }
       ],
       "VisibleInActionsList": false,
@@ -477,7 +499,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/control"
+          "Image": "imgs/actions/control",
+          "TitleAlignment": "bottom"
         }
       ],
       "VisibleInActionsList": false,

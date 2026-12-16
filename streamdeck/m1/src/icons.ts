@@ -16,8 +16,8 @@ export function waveBody(kind: 'bass' | 'treble', known = true) {
 }
 
 // Keypad icons: same 144 viewBox, stroke and padding; transparent background (no rect).
+// Icons carry no text: names and values go to the Stream Deck title.
 export const WHITE = '#ffffff', GREY = '#6b6b6b';
-const esc = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const glyphs: Record<string, string> = {
   play: 'M50 32v80l64-40z',
   pause: 'M54 36v72M90 36v72',
@@ -40,15 +40,6 @@ const glyphs: Record<string, string> = {
 export function glyph(name: string, color = WHITE) {
   return `<path d="${glyphs[name]}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
-// Icon shrunk into the upper area with a small name underneath (inputs, values, modes).
-export function labeled(body: string, label: string, color = WHITE) {
-  const text = label.length > 10 ? `${label.slice(0, 9)}…` : label;
-  return `<g transform="translate(22 0) scale(0.694)">${body}</g><text x="72" y="132" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="600" fill="${color}">${esc(text)}</text>`;
-}
-// Large value with a small caption, for information keys.
-export function valueBody(value: string, caption: string, color = WHITE) {
-  return `<text x="72" y="84" text-anchor="middle" font-family="sans-serif" font-size="44" font-weight="600" fill="${color}">${esc(value.slice(0, 6))}</text><text x="72" y="124" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="600" fill="${GREY}">${esc(caption)}</text>`;
-}
 export const inputGlyph = (id: string) => id === 'inputs/optical_in_1' ? 'optical' : id === 'inputs/tv' ? 'hdmi' : id === 'inputs/line_in_1' ? 'analog' : id.startsWith('inputs/') ? 'input' : 'queue';
 // Static manifest icon per action id (also the fallback when no live state is shown).
 export function staticIcon(id: string) {
@@ -56,11 +47,11 @@ export function staticIcon(id: string) {
   const map: Record<string, string> = {
     'volume-dial': speakerBody(false), volume: speakerBody(false), mute: speakerBody(false),
     'volume-up': g('volumeUp'), 'volume-down': g('volumeDown'),
-    optical: labeled(g('optical'), 'OPTICAL'), hdmi: labeled(g('hdmi'), 'HDMI'), analog: labeled(g('analog'), 'ANALOG'),
-    'heos-queue': labeled(g('queue'), 'HEOS'), 'input-selector': g('input'),
+    optical: g('optical'), hdmi: g('hdmi'), analog: g('analog'),
+    'heos-queue': g('queue'), 'input-selector': g('input'),
     play: g('play'), pause: g('pause'), 'play-pause': g('playPause'), 'previous-track': g('previous'), 'next-track': g('next'),
     nowplaying: g('note'), 'current-input': g('input'), 'volume-limit': g('gauge'),
-    bass: waveBody('bass'), treble: waveBody('treble'), direct: labeled(g('direct'), 'DIRECT'), 'bass-boost': labeled(waveBody('bass'), 'BOOST'),
+    bass: waveBody('bass'), treble: waveBody('treble'), direct: g('direct'), 'bass-boost': waveBody('bass'),
     'sound-mode': g('sliders'), 'digital-filter': g('filter'), control: g('sliders')
   };
   return map[id] ?? g('sliders');

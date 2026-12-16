@@ -2,7 +2,7 @@ import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpE
 import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
-import { GREY, WHITE, glyph, inputGlyph, labeled, speakerBody, svgDocument, valueBody, waveBody } from './icons.js';
+import { GREY, WHITE, glyph, inputGlyph, speakerBody, svgDocument, waveBody } from './icons.js';
 type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string; customIcon?: boolean };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
 let config: Config = { ...defaults }, controller: M1Controller | undefined;
@@ -191,29 +191,27 @@ class M1Action extends SingletonAction<Settings> {
   private effective(settings: Settings = {}): Settings {
     return { ...settings, ...(this.definition.operation ? { operation: this.definition.operation } : {}), ...(this.definition.input ? { input: this.definition.input } : {}) };
   }
-  /** Show a live key image, or hand the key back to its manifest/user-defined image and title. */
-  private async key(instance: { setImage(image?: string): Promise<void>; setTitle(title?: string): Promise<void> }, settings: Settings, image: string | undefined) {
+  /** Show a live key icon and title, or hand the key back to its manifest/user-defined image and title. */
+  private async key(instance: { setImage(image?: string): Promise<void>; setTitle(title?: string): Promise<void> }, settings: Settings, image: string | undefined, title?: string) {
     await instance.setImage(settings.customIcon ? undefined : image);
-    await instance.setTitle(undefined);
+    await instance.setTitle(settings.customIcon ? undefined : title);
   }
-  /** State-linked key icon; undefined for actions whose static manifest icon is enough. */
-  private keyBody(state: ReturnType<typeof known>, media: Record<string, unknown>, value: unknown, display: string): string | undefined {
+  /** State-linked key icon (centred, no text) and its title; undefined for actions whose static manifest icon is enough. */
+  private keyBody(state: ReturnType<typeof known>, media: Record<string, unknown>, value: unknown, display: string): { body: string; title?: string } | undefined {
     const id = this.definition.id, tone = (lit: boolean) => lit ? WHITE : GREY;
     switch (id) {
-      case 'mute': return speakerBody(state?.amplifier.mute === 'on', !!state);
-      case 'play-pause': return glyph(state?.amplifier.playState === 'play' ? 'pause' : 'play', tone(!!state));
-      case 'optical': case 'hdmi': case 'analog': {
-        const c = tone(!!state && media.mid === this.definition.input);
-        return labeled(glyph(id, c), { optical: 'OPTICAL', hdmi: 'HDMI', analog: 'ANALOG' }[id], c);
-      }
+      case 'mute': return { body: speakerBody(state?.amplifier.mute === 'on', !!state) };
+      case 'play-pause': return { body: glyph(state?.amplifier.playState === 'play' ? 'pause' : 'play', tone(!!state)) };
+      case 'optical': case 'hdmi': case 'analog':
+        return { body: glyph(id, tone(!!state && media.mid === this.definition.input)), title: { optical: 'OPTICAL', hdmi: 'HDMI', analog: 'ANALOG' }[id] };
       // Lit only for an actual HEOS queue item (qid present, not a physical input).
-      case 'heos-queue': { const c = tone(!!state && String(media.sid) !== '1027' && /^\d+$/.test(String(media.qid ?? ''))); return labeled(glyph('queue', c), 'HEOS', c); }
-      case 'current-input': return state ? labeled(glyph(inputGlyph(String(media.mid || ''))), sourceLabel()) : labeled(glyph('input', GREY), '--', GREY);
-      case 'volume-limit': return valueBody(state ? String(deviceSettings?.volumeLimit ?? '--') : '--', 'LIMIT', tone(!!state && typeof deviceSettings?.volumeLimit === 'number'));
-      case 'bass': case 'treble': { const ok = !!state && typeof value === 'number'; return labeled(waveBody(id, ok), ok ? display : '--', tone(ok)); }
-      case 'direct': { const c = tone(!!state && value === true); return labeled(glyph('direct', c), 'DIRECT', c); }
-      case 'bass-boost': { const on = !!state && value === true; return labeled(waveBody('bass', on), 'BOOST', tone(on)); }
-      case 'sound-mode': case 'digital-filter': { const ok = !!state && !!value; return labeled(glyph(id === 'sound-mode' ? 'sliders' : 'filter', tone(ok)), ok ? display : '--', tone(ok)); }
+      case 'heos-queue': return { body: glyph('queue', tone(!!state && String(media.sid) !== '1027' && /^\d+$/.test(String(media.qid ?? '')))), title: 'HEOS' };
+      case 'current-input': return state ? { body: glyph(inputGlyph(String(media.mid || ''))), title: sourceLabel() } : { body: glyph('input', GREY), title: '--' };
+      case 'volume-limit': { const ok = !!state && typeof deviceSettings?.volumeLimit === 'number'; return { body: glyph('gauge', tone(ok)), title: `LIMIT ${ok ? deviceSettings!.volumeLimit : '--'}` }; }
+      case 'bass': case 'treble': { const ok = !!state && typeof value === 'number'; return { body: waveBody(id, ok), title: ok ? display : '--' }; }
+      case 'direct': return { body: glyph('direct', tone(!!state && value === true)), title: 'DIRECT' };
+      case 'bass-boost': return { body: waveBody('bass', !!state && value === true), title: 'BOOST' };
+      case 'sound-mode': case 'digital-filter': { const ok = !!state && !!value; return { body: glyph(id === 'sound-mode' ? 'sliders' : 'filter', tone(ok)), title: ok ? display : '--' }; }
       default: return undefined;
     }
   }
@@ -253,7 +251,7 @@ class M1Action extends SingletonAction<Settings> {
             const image = state ? await cover(String(media.image_url || ''), JSON.stringify([title, artist, album, media.mid])) : undefined;
             if (state && (known()?.generation !== state.generation || JSON.stringify(known()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
             if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.svg`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
-            else if (instance.isKey()) await this.key(instance, settings, image || icon(labeled(glyph('note', state ? WHITE : GREY), state ? title : '--', state ? WHITE : GREY)));
+            else if (instance.isKey()) await this.key(instance, settings, image || icon(glyph('note', state ? WHITE : GREY)), image ? '' : state ? title : '--');
           } else if (instance.isDial() && this.family === 'volume') {
             // Built-in $B1: title / icon / value / indicator, the same layout as the standard volume dial.
             await instance.setFeedback({ title: { value: volume.status ? `MODEL M1  ${volume.status}` : 'MODEL M1', color: volume.status ? '#ff5a5a' : '#ffffff' }, icon: icon(speakerBody(volume.mute, !!state), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
@@ -266,7 +264,7 @@ class M1Action extends SingletonAction<Settings> {
           } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
           else if (instance.isKey() && !this.definition.legacy) {
             const body = this.keyBody(state, media, settingValue, display);
-            await this.key(instance, settings, body === undefined ? undefined : icon(body));
+            await this.key(instance, settings, body && icon(body.body), body?.title);
           } else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, volume.mute ? 'MUTE' : volume.status, this.definition.glyph) : keyImage(actionTitle, state ? display : '--', this.definition.glyph)); }
           this.rendered.set(instance.id, signature);
         } catch (error) { logFailure('display', error); }
