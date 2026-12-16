@@ -1,28 +1,42 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HEOS M1</title>
-<style>body{background:#292929;color:#eee;font:13px system-ui;padding:12px}label{display:block;margin:12px 0}input,select,button{font:inherit;box-sizing:border-box;padding:6px}input:not([type=checkbox]),select{width:100%;background:#444;color:white;border:1px solid #777}button{margin:6px 4px 6px 0}small{color:#ccc}#message,pre{white-space:pre-wrap;overflow-wrap:anywhere}fieldset{border:1px solid #666;margin:12px 0} [hidden]{display:none!important}</style></head><body>
-<fieldset><legend>共通の対象M1</legend>
-<label>PCのLAN IPv4（空欄で自動検出）<input id="localAddress" autocomplete="off"></label>
-<button id="scan">M1を検出</button>
-<label>検出したM1<select id="devices"><option value="">未選択</option></select></label>
-<label>固定するシリアル番号<input id="serial" autocomplete="off"></label>
-<label><input id="enabled" type="checkbox"> プラグインからの操作を有効にする</label>
-<small>対象と操作有効設定は全アクションで共有します。通常音量はHEOS値0〜100。本体Volume Limitとは独立しています。</small></fieldset>
-<fieldset><legend id="actionName">このアクション</legend>
-<label id="operationRow">操作<select id="operation">
+<style>
+body{background:#2d2d2d;color:#d8d8d8;font:9pt "Segoe UI",system-ui,sans-serif;margin:0;padding:8px 10px}
+.row{display:flex;align-items:center;min-height:30px;gap:8px}
+.row>label:first-child{flex:0 0 32%;color:#969696;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row>.ctl{flex:1;display:flex;align-items:center;gap:6px;min-width:0}
+input:not([type]),input[type=text],select{flex:1;min-width:0;height:24px;box-sizing:border-box;background:#3d3d3d;color:#d8d8d8;border:0;border-radius:3px;padding:0 6px;font:inherit}
+input[type=range]{flex:1;min-width:0;accent-color:#d8d8d8}
+input[type=checkbox]{margin:0;accent-color:#d8d8d8}
+output{flex:0 0 42px;text-align:right;color:#d8d8d8}
+button{height:24px;background:#3d3d3d;color:#d8d8d8;border:0;border-radius:3px;padding:0 10px;font:inherit;cursor:pointer}
+button:disabled{opacity:.5}
+details{margin-top:6px;border-top:1px solid #3d3d3d;padding-top:4px}
+summary{cursor:pointer;color:#969696;line-height:26px}
+#status{color:#ff6b6b;margin-left:6px}
+#message{color:#ff9b6b;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#message:empty{display:none}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="action">
+<div class="row" id="operationRow"><label for="operation">操作</label><div class="ctl"><select id="operation">
 <option value="play_pause">再生 / 一時停止</option><option value="play">再生</option><option value="pause">一時停止</option><option value="next">次の曲</option><option value="previous">前の曲</option>
 <option value="input">入力を指定</option><option value="input_cycle">入力を順送り</option><option value="heos">HEOS（キュー再開）</option>
 <option value="mute">ミュート切替</option><option value="volume_up">音量＋</option><option value="volume_down">音量－</option>
 <option value="bass">Bass</option><option value="treble">Treble</option><option value="direct">Direct切替</option><option value="bassBoost">Bass Boost切替</option><option value="soundMode">サウンドモード</option><option value="digitalFilter">デジタルフィルター</option><option value="volumeLimit">本体Volume Limit（表示のみ）</option>
-</select></label>
-<label id="inputRow">入力<select id="input"><option value="">状態を更新してください</option></select></label>
-<label id="stepRow">音量 / EQの操作幅（1〜5）<input id="step" type="number" min="1" max="5" step="1" value="1"></label>
-<label id="valueRow">ボタンで設定する値（-5〜+5 dB）<input id="value" type="number" min="-5" max="5" step="1" value="0"></label>
-<label id="modeRow">ボタンで選ぶモード<select id="mode"><option value="">順送り</option></select></label>
-<label id="customIconRow" hidden><input id="customIcon" type="checkbox"> カスタムアイコンを使う（状態表示を止める）</label>
-<small id="actionHelp"></small>
-</fieldset>
-<div id="readPanel" hidden><button id="refresh">状態を読む</button><pre id="deviceState"></pre></div>
-<small id="nativeHelp" hidden></small>
-<p><button id="save">保存</button></p><p id="message" role="status"></p>
+</select></div></div>
+<div class="row" id="inputRow"><label for="input">入力</label><div class="ctl"><select id="input"></select><button class="refresh" title="入力一覧を更新">更新</button></div></div>
+<div class="row" id="stepRow"><label for="step">操作幅</label><div class="ctl"><input id="step" type="range" min="1" max="5" step="1" value="1"><output id="stepOut">1</output></div></div>
+<div class="row" id="valueRow"><label for="value">設定値</label><div class="ctl"><input id="value" type="range" min="-5" max="5" step="1" value="0"><output id="valueOut">0 dB</output></div></div>
+<div class="row" id="modeRow"><label for="mode">モード</label><div class="ctl"><select id="mode"></select><button class="refresh" title="本体状態を読む">更新</button></div></div>
+<div class="row" id="customIconRow"><label for="customIcon">カスタムアイコン</label><div class="ctl"><input id="customIcon" type="checkbox"></div></div>
+</div>
+<details id="connection"><summary>接続設定<span id="status"></span></summary>
+<div class="row"><label for="localAddress">PCのLAN IPv4</label><div class="ctl"><input id="localAddress" type="text" placeholder="自動" autocomplete="off"></div></div>
+<div class="row"><label for="devices">M1</label><div class="ctl"><select id="devices"><option value="">未選択</option></select><button id="scan">検出</button></div></div>
+<div class="row"><label for="serial">シリアル番号</label><div class="ctl"><input id="serial" type="text" autocomplete="off"></div></div>
+<div class="row"><label for="enabled">操作を有効化</label><div class="ctl"><input id="enabled" type="checkbox"></div></div>
+<div class="row"><label></label><div class="ctl"><button id="save">保存</button><button class="refresh" title="入力一覧と本体設定を読み直す">本体状態を読む</button></div></div>
+</details>
+<p id="message" role="status"></p>
 <script src="inspector.js"></script></body></html>

@@ -290,7 +290,7 @@ class M1Action extends SingletonAction<Settings> {
     if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onKeyUp(ev: KeyUpEvent<Settings>) { if (this.definition.readOnly) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onTouchTap(ev: TouchTapEvent<Settings>) { if (!this.definition.legacy) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
-  private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, saved }); }
+  private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, connected: !!known(), saved }); }
   override async onPropertyInspectorDidAppear(ev: PropertyInspectorDidAppearEvent) { await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial()); }
   override async onSendToPlugin(ev: SendToPluginEvent<import('@elgato/utils').JsonValue, Settings>) {
     const message = ev.payload as { kind?: string; config?: unknown; actionSettings?: Settings; localAddress?: string } | null;
@@ -298,6 +298,8 @@ class M1Action extends SingletonAction<Settings> {
       if (message?.kind === 'load') await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial());
       if (message?.kind === 'scan') { const players = await scan(typeof message.localAddress === 'string' ? message.localAddress : ''); await streamDeck.ui.sendToPropertyInspector({ kind: 'devices', players: players.map(p => ({ serial: p.serial, name: p.name || 'MODEL M1' })) }); }
       if (message?.kind === 'refresh') { await loadInputs(); if (this.native(this.effective(this.settings.get(ev.action.id)))) await refreshDeviceSettings(); await renderAll(); await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial()); }
+      // Action-only settings saved on change from the PI: no reconnect and no command to the amplifier.
+      if (message?.kind === 'action') { const settings = message.actionSettings || {}; await ev.action.setSettings(settings); this.settings.set(ev.action.id, settings); await this.render(); }
       if (message?.kind === 'save') {
         await configure(message.config); await streamDeck.settings.setGlobalSettings(config);
         const settings = message.actionSettings || {}; await ev.action.setSettings(settings); this.settings.set(ev.action.id, settings);

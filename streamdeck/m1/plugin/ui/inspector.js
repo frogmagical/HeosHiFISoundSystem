@@ -1,36 +1,45 @@
-/* Connection settings are shared; operation settings belong to this action. */
-let socket, context, actionId, definition = {}, controller = 'Keypad', currentDeviceSettings;
+/* Connection settings are shared (explicit save); action settings belong to this action and save on change. */
+let socket, context, actionId, definition = {}, controller = 'Keypad', currentDeviceSettings, opened = false;
 const el = id => document.getElementById(id);
 // Keys whose image follows device state; others always show the manifest or user-defined icon.
 const liveKeys = ['mute', 'play-pause', 'optical', 'hdmi', 'analog', 'heos-queue', 'nowplaying', 'current-input', 'volume-limit', 'bass', 'treble', 'direct', 'bass-boost', 'sound-mode', 'digital-filter'];
+const refreshButtons = [...document.querySelectorAll('.refresh')];
 function send(payload) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: 'sendToPlugin', action: actionId, context, payload }));
 }
+const signed = v => `${v > 0 ? '+' : ''}${v} dB`;
+function outputs() { el('stepOut').textContent = el('step').value; el('valueOut').textContent = signed(Number(el('value').value)); }
 function fields() {
   const legacy = definition.id === 'control';
   const op = legacy ? el('operation').value : definition.operation;
   const dial = controller === 'Encoder';
-  const native = definition.deviceSettings || (legacy && ['bass', 'treble', 'direct', 'bassBoost', 'soundMode', 'digitalFilter', 'volumeLimit'].includes(op));
   const tone = ['bass', 'treble'].includes(op);
-  el('actionName').textContent = definition.name || 'このアクション';
   el('operationRow').hidden = !legacy;
   el('inputRow').hidden = !legacy || op !== 'input';
   el('stepRow').hidden = !(['volume_up', 'volume_down'].includes(op) || (dial && (tone || definition.family === 'volume' || (legacy && op === 'mute'))));
   el('valueRow').hidden = !tone || dial;
   el('modeRow').hidden = dial || !['soundMode', 'digitalFilter'].includes(op);
   el('customIconRow').hidden = dial || !liveKeys.includes(definition.id);
-  el('actionHelp').textContent = definition.help || '';
-  el('readPanel').hidden = !native && !legacy && op !== 'input_cycle';
-  el('refresh').textContent = native ? '本体状態を読む' : '入力一覧を更新';
-  el('deviceState').hidden = !native;
-  el('nativeHelp').hidden = !native;
-  el('nativeHelp').textContent = op === 'volumeLimit' ? '読み取り専用。本体のAPI値を表示し、通常音量を制限しません。' : '本体へ保存される設定です。書込は実機未検証。保存ボタンは配置設定だけを保存し、本体変更は配置した操作アクションで実行します。';
   const old = el('mode').value;
   el('mode').replaceChildren(new Option('順送り', ''));
   const choices = (op === 'soundMode' ? currentDeviceSettings?.soundModes : currentDeviceSettings?.digitalFilters) || [];
   for (const name of choices) el('mode').add(new Option(name, name));
+  if (old && !choices.includes(old)) el('mode').add(new Option(old, old));
   el('mode').value = old;
 }
+// Settings of the visible action rows only; sliders are always within range.
+function actionSettings() {
+  const settings = {};
+  if (definition.id === 'control') { settings.operation = el('operation').value; if (!el('inputRow').hidden) settings.input = el('input').value; }
+  if (!el('stepRow').hidden) settings.step = Number(el('step').value);
+  if (!el('valueRow').hidden) settings.value = Number(el('value').value);
+  if (!el('modeRow').hidden) settings.mode = el('mode').value;
+  if (!el('customIconRow').hidden && el('customIcon').checked) settings.customIcon = true;
+  return settings;
+}
+// Stores the action's own settings only: no connection change and no command to the amplifier.
+const saveAction = () => send({ kind: 'action', actionSettings: actionSettings() });
+const busy = on => { el('scan').disabled = on; for (const b of refreshButtons) b.disabled = on; };
 window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
   context = uuid; actionId = JSON.parse(actionInfo).action;
   socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -46,45 +55,30 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
       const settings = payload.actionSettings || {};
       el('operation').value = settings.operation || 'play_pause';
       el('customIcon').checked = settings.customIcon === true;
-      el('step').value = settings.step || 1; el('value').value = settings.value ?? 0;
+      el('step').value = settings.step || 1; el('value').value = settings.value ?? 0; outputs();
       el('input').replaceChildren(new Option('選択してください', ''));
       for (const input of payload.inputs || []) el('input').add(new Option(input.name, input.id));
       el('input').value = settings.input || '';
       currentDeviceSettings = payload.deviceSettings;
       fields(); el('mode').value = settings.mode || '';
-      const d = currentDeviceSettings, op = definition.operation || settings.operation;
-      const labels = { bass: 'Bass', treble: 'Treble', direct: 'Direct', bassBoost: 'Bass Boost', soundMode: 'Sound Mode', digitalFilter: 'Digital Filter', volumeLimit: 'Volume Limit（本体API値）' };
-      el('deviceState').textContent = d && labels[op] ? `${labels[op]}: ${d[op] ?? '--'}${['bass', 'treble'].includes(op) ? ' dB' : ''}` : '';
-      el('refresh').disabled = false;
-      el('message').textContent = payload.saved ? '保存しました。' : '設定を表示しました。';
+      el('status').textContent = !payload.config.serial ? '未設定' : payload.connected === false ? '未接続' : payload.config.writesEnabled ? '' : '操作無効';
+      // Unconfigured: open the connection settings once so first-time setup is reachable.
+      if (!opened) { opened = true; if (!payload.config.serial) el('connection').open = true; }
+      busy(false); el('message').textContent = '';
     }
     if (payload.kind === 'devices') {
       el('devices').replaceChildren(new Option('選択してください', ''));
       for (const player of payload.players) el('devices').add(new Option(`${player.name} (${player.serial})`, player.serial));
-      el('scan').disabled = false; el('message').textContent = `${payload.players.length}台を検出。選択して保存してください。`;
+      busy(false); el('message').textContent = payload.players.length ? '' : 'M1が見つかりません。';
     }
-    if (payload.kind === 'error') { el('message').textContent = payload.message; el('scan').disabled = false; el('refresh').disabled = false; }
+    if (payload.kind === 'error') { el('message').textContent = payload.message; busy(false); }
   };
 };
-el('operation').onchange = fields;
+el('operation').onchange = () => { fields(); saveAction(); };
+for (const id of ['input', 'mode', 'customIcon', 'step', 'value']) el(id).addEventListener('change', saveAction);
+el('step').oninput = el('value').oninput = outputs;
 el('devices').onchange = () => { el('serial').value = el('devices').value; };
-el('scan').onclick = () => { el('scan').disabled = true; el('message').textContent = '検出中…'; send({ kind: 'scan', localAddress: el('localAddress').value }); };
-el('refresh').onclick = () => { el('refresh').disabled = true; el('message').textContent = '読み取り中…'; send({ kind: 'refresh' }); };
-el('save').onclick = () => {
-  const settings = {};
-  if (definition.id === 'control') { settings.operation = el('operation').value; if (!el('inputRow').hidden) settings.input = el('input').value; }
-  if (!el('stepRow').hidden) {
-    const step = Number(el('step').value);
-    if (!Number.isInteger(step) || step < 1 || step > 5) { el('message').textContent = '操作幅は1〜5の整数です。'; return; }
-    settings.step = step;
-  }
-  if (!el('valueRow').hidden) {
-    const value = Number(el('value').value);
-    if (!Number.isInteger(value) || value < -5 || value > 5) { el('message').textContent = 'EQ値は-5〜+5の整数です。'; return; }
-    settings.value = value;
-  }
-  if (!el('modeRow').hidden) settings.mode = el('mode').value;
-  if (!el('customIconRow').hidden && el('customIcon').checked) settings.customIcon = true;
-  send({ kind: 'save', config: { schemaVersion: 2, serial: el('serial').value, localAddress: el('localAddress').value, writesEnabled: el('enabled').checked }, actionSettings: settings });
-};
+el('scan').onclick = () => { busy(true); el('message').textContent = ''; send({ kind: 'scan', localAddress: el('localAddress').value }); };
+for (const b of refreshButtons) b.onclick = () => { busy(true); el('message').textContent = ''; send({ kind: 'refresh' }); };
+el('save').onclick = () => send({ kind: 'save', config: { schemaVersion: 2, serial: el('serial').value, localAddress: el('localAddress').value, writesEnabled: el('enabled').checked }, actionSettings: actionSettings() });
 fields();
