@@ -1,6 +1,6 @@
 # アーキテクチャ
 
-状態: 2026-12-16 Phase 3更新。時間制限付きのイベント観測、状態キャッシュ、再接続を実装。操作と常駐サービス、Stream Deck連携は未実装。詳細は [状態管理](state-management.md)、[方式選定](implementation-options.md)を参照。
+状態: 2026-12-16 Phase 4更新。イベント観測に加え、MODEL M1専用の独自Stream DeckプラグインMVPを実装。実機導入・操作受入は未実施。詳細は [Phase 4設計](streamdeck-mvp.md)、[状態管理](state-management.md)を参照。
 
 ```mermaid
 flowchart LR
@@ -16,9 +16,9 @@ flowchart LR
 
 初期調査はWindows PowerShell 5.1と標準.NETに確定する。追加サービス、npmパッケージ、Webフレームワークは不要。検出と通信を `src/Heos.ReadOnly.psm1`、実行・結果保存を `scripts/Test-HeosConnection.ps1` に分ける。
 
-イベント観測はPowerShell入口とNode.js標準ライブラリの非同期クライアントを採用した。追加依存はない。通常操作はHiFi Controlでの充足を先に評価し、独自プラグインの採用は不足が確認された場合に判断する。
+イベント観測はPowerShell入口とNode.js標準ライブラリの非同期クライアントを採用した。通常操作はユーザー方針により独自プラグインへ変更し、TypeScriptとElgato公式SDKを採用した。
 
-Stream Deck連携は [比較結果](../streamdeck/README.md)に従って選ぶ。既存プラグインが必要条件を満たせば採用する。独自実装が必要な場合はTypeScriptと公式Stream Deck SDKを候補とし、プラグイン自身がHEOS接続を所有する。別の常駐ブリッジを初めから設けない。PowerShellをダイヤル回転ごとに起動する方式は、接続遅延と状態同期に不向きと判断する。
+プラグイン自身がHEOS接続を所有する。別の常駐ブリッジは設けない。PowerShellをダイヤル回転ごとに起動せず、単一の状態所有者と直列の送信処理を複数ダイヤルで共有する。実装と受入条件は [プラグインREADME](../streamdeck/m1/README.md)に記載する。
 
 ## 将来のモジュール境界
 

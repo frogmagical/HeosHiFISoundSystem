@@ -6,7 +6,9 @@ Marantz MODEL M1とKEF LS50 Metaを中心に、Windows PCからのネットワ�
 
 ## 現在の到達点
 
-2026-12-16、SSDP検出、TCP 1255接続、指定のHEOS読み取り7コマンドに加え、イベント購読・解除、音量/ミュート/再生/曲/入力変更通知、クライアント切断後の再購読と状態再取得を実機確認しました。現在の実装は観測専用です。操作・常駐運用・Stream Deck連携は未実装。通常操作はHiFi Controlを第一候補に、導入前の要件評価をまとめています。
+2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。音量/ミュート、上限、外部通知反映、復旧、設定保存を実装し、型検査・公式パッケージ化と合計39件の自動テストが成功しています。新プラグインの実環境導入・実機操作は未実施です。
+
+開発・導入前の確認は [プラグインREADME](streamdeck/m1/README.md)、採用方式と検証境界は [Phase 4設計](docs/streamdeck-mvp.md)を参照してください。従来の調査スクリプトは引き続き観測専用です。
 
 ## 調査の再実行
 
@@ -42,7 +44,7 @@ ready後にiPhoneで操作すると、通知と再取得した状態をGit除外
 | `src/` | 再利用可能な通信・検出モジュール |
 | `scripts/` | 人が実行する調査・保守の入口 |
 | `config/` | 公開テンプレートとGit除外の実環境設定 |
-| `streamdeck/` | 連携比較、受入条件、将来のプラグイン |
+| `streamdeck/` | 独自プラグイン、型検査/ビルド/パッケージ、SDK模擬テスト、連携資料 |
 | `tests/` | 実機に依存しない通信テスト |
 | `logs/` | Git除外の生ログ・調査結果 |
 
@@ -54,6 +56,8 @@ ready後にiPhoneで操作すると、通知と再取得した状態をGit除外
 node --test tests/heos-events.test.cjs tests/heos-readonly.test.cjs
 git diff --check
 ```
+
+独自プラグインは `streamdeck/m1` で `npm test`、`npm run validate`、`npm run pack` を実行します。承認済み開発依存をプロジェクト内へ導入し、グローバル導入は不要です。成果物はGit除外の `streamdeck/m1/dist/` に生成されます。
 
 詳細は [実機調査](docs/heos-assessment.md)、[API](docs/heos-api.md)、[設計](docs/architecture.md)、[Stream Deck比較](streamdeck/README.md)、[ロードマップ](docs/roadmap.md)を参照してください。
 

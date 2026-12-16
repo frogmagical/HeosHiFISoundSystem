@@ -1,8 +1,8 @@
-# Stream Deck連携評価
+# Stream Deck連携
 
 確認日: 2026-12-16。公開資料上の対応とM1実機での確認を分ける。
 
-Phase 3で公式対応機種にM1の記載と、現行ライセンス・安全機能を再確認した。最新の判断は [HiFi Control評価](../docs/hificontrol-assessment.md)と [方式比較](../docs/implementation-options.md)を優先する。通常操作は既存製品を第一候補とし、独自監視は診断用に保持する。
+Phase 4ではユーザー方針によりMODEL M1専用の独自プラグインを採用する。実装は [m1/README.md](m1/README.md)、現在の設計は [Phase 4設計](../docs/streamdeck-mvp.md)を参照。HiFi Controlの購入・導入は行わない。以下の比較・候補記述はPhase 3時点の履歴として残す。
 
 ## ローカル環境
 

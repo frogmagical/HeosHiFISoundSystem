@@ -2,6 +2,8 @@
 
 2026-12-16。MODEL M1を状態の正本とする。調査実装は `src/heos-events.cjs`、入口は `scripts/Watch-HeosEvents.ps1`。制御コマンド送信、Stream Deck UI、常駐サービスの登録は実装していない。
 
+上記はPhase 3の観測モジュールの範囲。Phase 4では同じObserverを独自プラグイン内で再利用し、送信時ガード付きの音量/ミュート制御とUIを追加した。[Phase 4設計](streamdeck-mvp.md)を参照。観測モジュールの既定許可リストは変更せず、別の常駐サービスも登録しない。
+
 ## 状態モデル
 
 | 項目 | 内容 |
