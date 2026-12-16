@@ -1,6 +1,6 @@
 # アーキテクチャ
 
-状態: 2026-12-16 Phase 4更新。イベント観測に加え、MODEL M1専用の独自Stream DeckプラグインMVPを実装。実機導入・操作受入は未実施。詳細は [Phase 4設計](streamdeck-mvp.md)、[状態管理](state-management.md)を参照。
+状態: 2026-12-16 Phase 4更新。イベント観測に加え、MODEL M1専用の独自Stream DeckプラグインMVPを実装。標準導入・ダイヤルへの配置・現在音量の表示を確認し、音量/ミュート変更の実機受入は未実施。詳細は [Phase 4設計](streamdeck-mvp.md)、[状態管理](state-management.md)を参照。
 
 ```mermaid
 flowchart LR

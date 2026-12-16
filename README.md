@@ -6,7 +6,7 @@ Marantz MODEL M1とKEF LS50 Metaを中心に、Windows PCからのネットワ�
 
 ## 現在の到達点
 
-2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。音量/ミュート、上限、外部通知反映、復旧、設定保存を実装し、v0.1.1.0で型検査・公式パッケージ化と合計43件の自動テストが成功しています。新プラグインの実環境導入・実機操作は未実施です。
+2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。v0.1.1.0で型検査・公式パッケージ化と合計43件の自動テストが成功し、Stream Deckへの標準導入、ダイヤル配置、実機読み取りと一致する現在音量の表示まで確認しました。現在は操作無効の表示で、プラグインによる実機の音量/ミュート変更は未試験です。
 
 開発・導入前の確認は [プラグインREADME](streamdeck/m1/README.md)、採用方式と検証境界は [Phase 4設計](docs/streamdeck-mvp.md)を参照してください。従来の調査スクリプトは引き続き観測専用です。
 
