@@ -27,7 +27,7 @@ await build({ entryPoints: ['src/core.ts'], outfile: 'dist/core.mjs', bundle: tr
 await build({ entryPoints: ['src/icons.ts'], outfile: 'dist/icons.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24' });
 const lineIcons = await import(`./dist/icons.mjs?${Date.now()}`);
 // Line-art SVG dial icons, identical to the live images the plugin sets.
-const svgIcons = { 'volume-dial': lineIcons.speakerBody(false), volume: lineIcons.speakerBody(false), bass: lineIcons.waveBody('bass'), treble: lineIcons.waveBody('treble') };
+const svgIcons = Object.fromEntries(definitions.map(d => [d.id, lineIcons.staticIcon(d.id)]));
 // Original geometric icon, generated locally without image libraries or third-party art.
 await build({ entryPoints: ['src/device-settings.ts'], outfile: 'dist/device-settings.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24' });
 function crc32(data) { let n = 0xffffffff; for (const byte of data) { n ^= byte; for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0); } return (n ^ 0xffffffff) >>> 0; }

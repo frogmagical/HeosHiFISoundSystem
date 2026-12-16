@@ -1,6 +1,8 @@
 /* Connection settings are shared; operation settings belong to this action. */
 let socket, context, actionId, definition = {}, controller = 'Keypad', currentDeviceSettings;
 const el = id => document.getElementById(id);
+// Keys whose image follows device state; others always show the manifest or user-defined icon.
+const liveKeys = ['mute', 'play-pause', 'optical', 'hdmi', 'analog', 'heos-queue', 'nowplaying', 'current-input', 'volume-limit', 'bass', 'treble', 'direct', 'bass-boost', 'sound-mode', 'digital-filter'];
 function send(payload) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: 'sendToPlugin', action: actionId, context, payload }));
 }
@@ -16,6 +18,7 @@ function fields() {
   el('stepRow').hidden = !(['volume_up', 'volume_down'].includes(op) || (dial && (tone || definition.family === 'volume' || (legacy && op === 'mute'))));
   el('valueRow').hidden = !tone || dial;
   el('modeRow').hidden = dial || !['soundMode', 'digitalFilter'].includes(op);
+  el('customIconRow').hidden = dial || !liveKeys.includes(definition.id);
   el('actionHelp').textContent = definition.help || '';
   el('readPanel').hidden = !native && !legacy && op !== 'input_cycle';
   el('refresh').textContent = native ? '本体状態を読む' : '入力一覧を更新';
@@ -42,6 +45,7 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
       definition = payload.definition || {}; controller = payload.controller || 'Keypad';
       const settings = payload.actionSettings || {};
       el('operation').value = settings.operation || 'play_pause';
+      el('customIcon').checked = settings.customIcon === true;
       el('step').value = settings.step || 1; el('value').value = settings.value ?? 0;
       el('input').replaceChildren(new Option('選択してください', ''));
       for (const input of payload.inputs || []) el('input').add(new Option(input.name, input.id));
@@ -80,6 +84,7 @@ el('save').onclick = () => {
     settings.value = value;
   }
   if (!el('modeRow').hidden) settings.mode = el('mode').value;
+  if (!el('customIconRow').hidden && el('customIcon').checked) settings.customIcon = true;
   send({ kind: 'save', config: { schemaVersion: 2, serial: el('serial').value, localAddress: el('localAddress').value, writesEnabled: el('enabled').checked }, actionSettings: settings });
 };
 fields();

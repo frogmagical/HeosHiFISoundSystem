@@ -2,8 +2,8 @@ import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpE
 import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
-import { speakerBody, svgDocument, waveBody } from './icons.js';
-type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string };
+import { GREY, WHITE, glyph, inputGlyph, labeled, speakerBody, svgDocument, valueBody, waveBody } from './icons.js';
+type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string; customIcon?: boolean };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
 let config: Config = { ...defaults }, controller: M1Controller | undefined;
 let configuration = Promise.resolve();
@@ -164,8 +164,9 @@ function centreBar(value: number | null) {
   return svg(`<rect x="0" y="6" width="${w}" height="8" rx="4" fill="#4d4d4d"/>${span ? `<rect x="${Math.min(mid, mid + span)}" y="6" width="${Math.abs(span)}" height="8" rx="${Math.abs(span) >= 8 ? 4 : 0}" fill="#ffffff"/>` : ''}<rect x="${mid - 1}" y="2" width="2" height="16" rx="1" fill="${value === null ? '#6b6b6b' : '#ffffff'}"/>`, w, 20);
 }
 const xmlEscape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-function keyImage(title: string, subtitle: string, glyph: string) {
-  return `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" rx="12" fill="#151d24"/><text x="10" y="24" fill="#7cd4f3" font-family="sans-serif" font-size="16">${xmlEscape(glyph)}</text><text x="72" y="66" text-anchor="middle" fill="#e6f7ff" font-family="sans-serif" font-size="20">${xmlEscape(title.slice(0, 12))}</text><text x="72" y="106" text-anchor="middle" fill="#7cd4f3" font-family="sans-serif" font-size="18">${xmlEscape(subtitle.slice(0, 14))}</text></svg>`).toString('base64')}`;
+// Legacy actions only; transparent background.
+function keyImage(title: string, subtitle: string, _glyph: string) {
+  return `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><text x="72" y="66" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="20">${xmlEscape(title.slice(0, 12))}</text><text x="72" y="106" text-anchor="middle" fill="#9a9a9a" font-family="sans-serif" font-size="18">${xmlEscape(subtitle.slice(0, 14))}</text></svg>`).toString('base64')}`;
 }
 const artwork = new Map<string, Promise<string | undefined>>();
 function cover(url: string, track: string) {
@@ -189,6 +190,32 @@ class M1Action extends SingletonAction<Settings> {
   constructor(readonly definition: Definition) { super(); this.family = definition.family || 'control'; }
   private effective(settings: Settings = {}): Settings {
     return { ...settings, ...(this.definition.operation ? { operation: this.definition.operation } : {}), ...(this.definition.input ? { input: this.definition.input } : {}) };
+  }
+  /** Show a live key image, or hand the key back to its manifest/user-defined image and title. */
+  private async key(instance: { setImage(image?: string): Promise<void>; setTitle(title?: string): Promise<void> }, settings: Settings, image: string | undefined) {
+    await instance.setImage(settings.customIcon ? undefined : image);
+    await instance.setTitle(undefined);
+  }
+  /** State-linked key icon; undefined for actions whose static manifest icon is enough. */
+  private keyBody(state: ReturnType<typeof known>, media: Record<string, unknown>, value: unknown, display: string): string | undefined {
+    const id = this.definition.id, tone = (lit: boolean) => lit ? WHITE : GREY;
+    switch (id) {
+      case 'mute': return speakerBody(state?.amplifier.mute === 'on', !!state);
+      case 'play-pause': return glyph(state?.amplifier.playState === 'play' ? 'pause' : 'play', tone(!!state));
+      case 'optical': case 'hdmi': case 'analog': {
+        const c = tone(!!state && media.mid === this.definition.input);
+        return labeled(glyph(id, c), { optical: 'OPTICAL', hdmi: 'HDMI', analog: 'ANALOG' }[id], c);
+      }
+      // Lit only for an actual HEOS queue item (qid present, not a physical input).
+      case 'heos-queue': { const c = tone(!!state && String(media.sid) !== '1027' && /^\d+$/.test(String(media.qid ?? ''))); return labeled(glyph('queue', c), 'HEOS', c); }
+      case 'current-input': return state ? labeled(glyph(inputGlyph(String(media.mid || ''))), sourceLabel()) : labeled(glyph('input', GREY), '--', GREY);
+      case 'volume-limit': return valueBody(state ? String(deviceSettings?.volumeLimit ?? '--') : '--', 'LIMIT', tone(!!state && typeof deviceSettings?.volumeLimit === 'number'));
+      case 'bass': case 'treble': { const ok = !!state && typeof value === 'number'; return labeled(waveBody(id, ok), ok ? display : '--', tone(ok)); }
+      case 'direct': { const c = tone(!!state && value === true); return labeled(glyph('direct', c), 'DIRECT', c); }
+      case 'bass-boost': { const on = !!state && value === true; return labeled(waveBody('bass', on), 'BOOST', tone(on)); }
+      case 'sound-mode': case 'digital-filter': { const ok = !!state && !!value; return labeled(glyph(id === 'sound-mode' ? 'sliders' : 'filter', tone(ok)), ok ? display : '--', tone(ok)); }
+      default: return undefined;
+    }
   }
   /** Dedicated Bass/Treble actions use the centre-bar layout and push-to-reset. */
   private level() { return this.definition.id === 'bass' || this.definition.id === 'treble'; }
@@ -217,14 +244,16 @@ class M1Action extends SingletonAction<Settings> {
           : ['volume_up', 'volume_down'].includes(operation) ? volume.value
           : operation.startsWith('input') || operation === 'heos' || operation === 'current_input' ? sourceLabel() : play;
         const actionTitle = this.definition.legacy ? operations[operation] || operation : this.definition.name;
-        const signature = JSON.stringify([this.family, settings, volume, title, artist, album, media.image_url, display, play]);
+        // Fixed-icon keys are handed to their manifest/user image once, not on every state change.
+        const fixed = instance.isKey() && !this.definition.legacy && ['volume-up', 'volume-down', 'play', 'pause', 'previous-track', 'next-track'].includes(this.definition.id);
+        const signature = JSON.stringify(fixed ? ['fixed', settings] : [this.family, settings, volume, title, artist, album, media.image_url, display, play]);
         if (this.rendered.get(instance.id) === signature) continue;
         try {
           if (this.family === 'nowplaying') {
             const image = state ? await cover(String(media.image_url || ''), JSON.stringify([title, artist, album, media.mid])) : undefined;
             if (state && (known()?.generation !== state.generation || JSON.stringify(known()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
-            if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.png`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
-            else if (instance.isKey()) { await instance.setImage(image || keyImage(title, artist || sourceLabel(), this.definition.glyph)); await instance.setTitle(state ? `${title.slice(0, 18)}\n${artist.slice(0, 18)}\n${(album || play).slice(0, 18)}` : '--'); }
+            if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.svg`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
+            else if (instance.isKey()) await this.key(instance, settings, image || icon(labeled(glyph('note', state ? WHITE : GREY), state ? title : '--', state ? WHITE : GREY)));
           } else if (instance.isDial() && this.family === 'volume') {
             // Built-in $B1: title / icon / value / indicator, the same layout as the standard volume dial.
             await instance.setFeedback({ title: { value: volume.status ? `MODEL M1  ${volume.status}` : 'MODEL M1', color: volume.status ? '#ff5a5a' : '#ffffff' }, icon: icon(speakerBody(volume.mute, !!state), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
@@ -235,7 +264,10 @@ class M1Action extends SingletonAction<Settings> {
             await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
             await instance.setImage(icon(waveBody(kind, !!state && config.writesEnabled)));
           } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
-          else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, volume.mute ? 'MUTE' : volume.status, this.definition.glyph) : keyImage(actionTitle, state ? display : '--', this.definition.glyph)); }
+          else if (instance.isKey() && !this.definition.legacy) {
+            const body = this.keyBody(state, media, settingValue, display);
+            await this.key(instance, settings, body === undefined ? undefined : icon(body));
+          } else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, volume.mute ? 'MUTE' : volume.status, this.definition.glyph) : keyImage(actionTitle, state ? display : '--', this.definition.glyph)); }
           this.rendered.set(instance.id, signature);
         } catch (error) { logFailure('display', error); }
       }
