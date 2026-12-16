@@ -14,6 +14,22 @@ export function normalize(value: unknown): Config {
     localAddress: typeof c.localAddress === 'string' ? c.localAddress.trim() : ''
   };
 }
+
+// Log categories, never raw protocol messages, addresses, IDs or media metadata.
+export function failureCode(error: unknown): string {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  if (/timeout|timed out/i.test(message)) return 'timeout';
+  if (/ECONNREFUSED/i.test(message)) return 'connection_refused';
+  if (/ENETUNREACH|EHOSTUNREACH|ENETDOWN/i.test(message)) return 'network_unreachable';
+  if (/ECONNRESET|EPIPE|closed|ended|Not connected/i.test(message)) return 'connection_closed';
+  if (/HEOS fail/i.test(message)) return 'heos_failure';
+  if (/identity|Player ID|機器ID/i.test(message)) return 'identity_mismatch';
+  if (/JSON|UTF-8|envelope|Frame size|Invalid .*observation|不正な状態応答/i.test(message)) return 'invalid_response';
+  if (/競合/i.test(message)) return 'concurrent_update';
+  if (/失効|接続変更/i.test(message)) return 'intent_expired';
+  if (/未接続|状態確認中|状態不明|音量不明|期限切れ/i.test(message)) return 'state_unavailable';
+  return 'unexpected';
+}
 export function interfaces(explicit = ''): string[] {
   if (explicit) {
     if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(explicit) || explicit.split('.').some(x => Number(x) > 255)) throw new Error('LAN IPv4が不正です');
@@ -67,8 +83,20 @@ export class M1Controller extends EventEmitter {
     this.intervalMs = Math.max(200, options.intervalMs || 200);
     this.observer = new Observer({
       ...options, serial: this.config.serial, model: 'Marantz MODEL M1',
+      record: (type, data) => {
+        options.record?.(type, data);
+        const d = data as Record<string, unknown>;
+        if (['session_error', 'discovery_error', 'unsubscribe_error'].includes(type)) this.diagnostic(type, d.message);
+        else if (type === 'snapshot_unstable') this.diagnostic(type);
+        else if (type === 'connection') this.diagnostic(type);
+        else if (type === 'backoff') this.diagnostic(type, undefined, { retryMs: Number(d.milliseconds) });
+      },
       resolve: options.resolve || (signal => discover(interfaces(this.config.localAddress), 3000, signal)),
-      createSession: opts => new ControlSession(opts, (uri, session) => this.authorize(uri, session))
+      createSession: opts => {
+        const session = new ControlSession(opts, (uri, active) => this.authorize(uri, active));
+        session.on('lost', error => { if (!this.disposed) this.diagnostic('transport_lost', error); });
+        return session;
+      }
     });
     this.observer.on('state', (state: State) => {
       if (state.stale || state.connection !== 'ready') {
@@ -80,6 +108,14 @@ export class M1Controller extends EventEmitter {
   }
   start() { this.runPromise ??= this.observer.run(this.abort.signal); return this.runPromise; }
   snapshot() { return this.observer.snapshot(); }
+  private diagnostic(event: string, error?: unknown, details: Record<string, string | number> = {}) {
+    try {
+      this.emit('diagnostic', {
+        event, ...details, code: error === undefined ? undefined : failureCode(error),
+        connection: this.observer.state.connection, generation: this.observer.state.generation
+      });
+    } catch { /* A diagnostic sink failure must not change command handling. */ }
+  }
   private ready(): State {
     const state = this.snapshot();
     if (this.disposed || state.connection !== 'ready' || state.stale || !this.observer.session || this.observer.session.closed) throw new Error('未接続または状態確認中');
@@ -156,6 +192,7 @@ export class M1Controller extends EventEmitter {
     const session = this.observer.session;
     const generation = this.observer.state.generation;
     let ticket: Ticket | null = null;
+    let phase = 'preflight';
     try {
       this.writable();
       if (!session || !this.observer.pid) throw new Error('未接続');
@@ -175,11 +212,14 @@ export class M1Controller extends EventEmitter {
       ticket.uri = uri;
       this.ticket = ticket;
       this.lastSend = Date.now();
+      phase = 'write';
       await session.command(uri);
       this.ticket = null;
+      phase = 'confirmation';
       await this.read(kind, ticket, true);
       return true;
-    } catch {
+    } catch (error) {
+      this.diagnostic('operation_failed', error, { operation: kind, phase });
       this.pending = 0;
       // Never retry a write. If its outcome is uncertain, reconnect and observe from scratch.
       if (ticket?.consumed && this.observer.session === session) session?.close();

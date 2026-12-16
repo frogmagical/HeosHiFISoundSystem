@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import fs from 'node:fs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 async function until(predicate) { const end = Date.now() + 5000; while (!predicate()) { if (Date.now() > end) throw new Error('SDK host deadline'); await sleep(10); } }
 test('official SDK registration, unknown display, dial events and persisted settings after restart', async t => {
@@ -15,9 +16,9 @@ test('official SDK registration, unknown display, dial events and persisted sett
   const action = 'com.frogmagical.heosm1.volume', context = 'synthetic-action', device = 'synthetic-deck';
   const clients = [];
   t.after(async () => { for (const c of clients) c.kill('SIGKILL'); for (const s of host.clients) s.terminate(); await new Promise(resolve => host.close(resolve)); });
-  async function start() {
+  async function start(extraArguments = []) {
     const info = { application: { language: 'ja', platform: 'windows', platformVersion: '10', version: '8.0.0.24582' },
-      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.2.1.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
+      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.2.2.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
     const messages = []; let socket, errors = '';
     const connected = new Promise(resolve => host.once('connection', s => {
       socket = s;
@@ -27,7 +28,7 @@ test('official SDK registration, unknown display, dial events and persisted sett
         if (m.event === 'setGlobalSettings') saved = m.payload;
       }); resolve();
     }));
-    const child = spawn(process.execPath, ['bin/plugin.js', '-port', String(host.address().port), '-pluginUUID', 'com.frogmagical.heosm1', '-registerEvent', 'registerPlugin', '-info', JSON.stringify(info)], {
+    const child = spawn(process.execPath, [...extraArguments, 'bin/plugin.js', '-port', String(host.address().port), '-pluginUUID', 'com.frogmagical.heosm1', '-registerEvent', 'registerPlugin', '-info', JSON.stringify(info)], {
       cwd: path.join(root, 'dist/com.frogmagical.heosm1.sdPlugin'), stdio: ['ignore', 'ignore', 'pipe']
     });
     clients.push(child); child.stderr.on('data', chunk => errors += chunk);
@@ -41,6 +42,8 @@ test('official SDK registration, unknown display, dial events and persisted sett
     return { child, messages, send };
   }
   const first = await start();
+  const logPath = path.join(root, 'dist/com.frogmagical.heosm1.sdPlugin/logs/com.frogmagical.heosm1.0.log');
+  await until(() => fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('HEOS M1 diagnostics active'));
   assert.ok(first.messages.some(m => m.event === 'registerPlugin'));
   await until(() => saved.schemaVersion === 2 && !Object.hasOwn(saved, 'maximumVolume'));
   assert.equal(saved.writesEnabled, false);
@@ -55,4 +58,11 @@ test('official SDK registration, unknown display, dial events and persisted sett
   assert.equal(Object.hasOwn(restored.payload.config, 'maximumVolume'), false);
   assert.equal(restored.payload.config.writesEnabled, true);
   assert.ok(second.messages.filter(m => m.event === 'setFeedback').every(m => m.payload.value === '--'));
+  second.child.kill('SIGKILL');
+  const third = await start(['--import', "data:text/javascript,setTimeout(() => { Promise.reject(new Error('SYNTHETIC-PRIVATE-ERROR')); }, 1000);"]);
+  const exitCode = await new Promise(resolve => third.child.once('exit', code => resolve(code)));
+  assert.equal(exitCode, 1);
+  const log = fs.readFileSync(logPath, 'utf8');
+  assert.ok(log.includes('HEOS unhandled_rejection'));
+  assert.ok(!log.includes('SYNTHETIC-PRIVATE-ERROR'));
 });

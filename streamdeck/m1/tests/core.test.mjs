@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { M1Controller, normalize, feedback } from '../dist/core.mjs';
+import { M1Controller, normalize, feedback, failureCode } from '../dist/core.mjs';
 export async function until(predicate, timeout = 4000) {
   const end = Date.now() + timeout;
   while (!predicate()) { if (Date.now() > end) throw new Error('Condition deadline'); await sleep(10); }
@@ -64,6 +64,20 @@ test('legacy caps are removed with controls disabled; current settings are idemp
   assert.equal(normalize({ writesEnabled: true }).writesEnabled, false);
   assert.equal(normalize({ schemaVersion: 2, writesEnabled: 'true' }).writesEnabled, false);
   assert.equal(normalize({ schemaVersion: 2, writesEnabled: true }).writesEnabled, true);
+});
+
+test('diagnostic categories classify faults without echoing private error text', () => {
+  const cases = [
+    ['Response timeout: player/get_volume?pid=PRIVATE-ID', 'timeout'],
+    ['connect ECONNREFUSED PRIVATE-HOST', 'connection_refused'],
+    ['read ECONNRESET PRIVATE-HOST', 'connection_closed'],
+    ['connect ENETUNREACH PRIVATE-HOST', 'network_unreachable'],
+    ['HEOS fail: PRIVATE-COMMAND', 'heos_failure'],
+    ['Device identity is not unique or does not match PRIVATE-ID', 'identity_mismatch'],
+    ['Unexpected token in JSON PRIVATE-PAYLOAD', 'invalid_response'],
+    ['PRIVATE-UNKNOWN', 'unexpected']
+  ];
+  for (const [message, expected] of cases) assert.equal(failureCode(new Error(message)), expected);
 });
 
 for (const config of [{ writesEnabled: false }, { schemaVersion: undefined, maximumVolume: 20 }]) {
@@ -136,19 +150,29 @@ test('external mute/volume event changes the display; unknown/stale values are h
 });
 test('pending dial requests are discarded across disconnect and never replayed', async t => {
   const f = await fixture(t), c = await controller(t, f);
+  const diagnostics = [];
+  c.on('diagnostic', entry => diagnostics.push(entry));
   c.rotate(1); [...f.sockets][0].destroy();
   await until(() => c.snapshot().generation >= 2 && c.snapshot().connection === 'ready');
   await sleep(300);
   assert.equal(f.writes.length, 0); assert.equal(c.snapshot().amplifier.volume, 10);
+  assert.ok(diagnostics.some(entry => entry.event === 'connection' && entry.connection === 'disconnected'));
+  assert.ok(diagnostics.some(entry => entry.event === 'transport_lost' && entry.code === 'connection_closed'));
+  assert.ok(diagnostics.some(entry => entry.event === 'backoff' && entry.retryMs > 0));
+  assert.ok(diagnostics.some(entry => entry.event === 'connection' && entry.connection === 'ready' && entry.generation >= 2));
 });
 test('timed out write and queued turns are not resent after reconnect', async t => {
   const f = await fixture(t, ({ name }) => name === 'player/set_volume');
   const c = await controller(t, f);
+  const diagnostics = [];
+  c.on('diagnostic', entry => diagnostics.push(entry));
   c.rotate(1); await until(() => f.writes.length === 1);
   c.rotate(20);
   await until(() => c.snapshot().generation >= 2 && c.snapshot().connection === 'ready');
   await sleep(300);
   assert.equal(f.writes.length, 1);
+  assert.ok(diagnostics.some(entry => entry.event === 'operation_failed' && entry.code === 'timeout' && entry.phase === 'write' && entry.operation === 'volume'));
+  assert.ok(!/SYNTHETIC|127\.0\.0\.1|pid=|set_volume/.test(JSON.stringify(diagnostics)));
 });
 test('known mute can be released at HEOS level 50 without an independent cap', async t => {
   const f = await fixture(t); f.device.volume = 50; f.device.mute = 'on';
