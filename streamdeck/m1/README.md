@@ -6,20 +6,22 @@ v0.3.1.0。個人利用の機能実装を優先する。既存音量機能を維
 
 | 用途 | 公開アクション | 対応 |
 | --- | --- | --- |
-| 音量 | Volume | ダイヤル回転で増減、押下でミュート |
+| 音量 | Volume | ダイヤル回転で増減（ticks×操作幅、集約送信）、押下でミュート |
 | 音量 | Mute / Volume Up / Volume Down | キー |
 | 入力 | Optical / HDMI / Analog / HEOS Queue | キー。HEOS Queueは既存キュー再開 |
 | 入力 | Input Selector | ダイヤル回転で入力順送り/逆送り |
 | 再生 | Play / Pause / Play-Pause / Previous Track / Next Track | キー。アクション一覧では切替は「Play / Pause」 |
 | 表示 | Now Playing / Current Input / Volume Limit | キー・ダイヤル。表示専用、回転/押下/タッチの制御なし |
-| 本体設定 | Bass / Treble / Sound Mode / Digital Filter | キー・ダイヤル |
+| 本体設定 | Bass / Treble / Sound Mode / Digital Filter | キー・ダイヤル。Bass/Trebleダイヤルは押下で0 dB |
 | 本体設定 | Direct / Bass Boost | キー |
 
 アクション一覧から用途別に直接配置する。各機能に簡易文字アイコンがあり、操作種別を選ぶ必要はない。接続先と操作有効は共有する。Property Inspectorは該当機能の設定だけを表示し、キーのBass/Trebleは指定値、ダイヤルは増減幅、キーのモード操作は選択値を設定する。通常の保存ではアンプへ変更を送らない。
 
 旧volume/control/nowplayingのUUIDは維持。旧M1 Volume / Muteと汎用M1 Controlは一覧から隠して配置済みの操作を維持する。旧Volumeはキーにも置けたため、新規ダイヤル専用Volumeには別UUIDを使用する。Now Playingは既存UUIDのまま表示専用へ変更し、従来の再生/曲送り操作は個別の再生アクションへ配置する。既存配置の移動やプロファイルの書換えはしない。
 
-表示する本体設定は配置時/接続後に読み取る。外部変更を再取得したい場合はPIの「本体状態を読む」を使う。Volume Limitは読み取りだけで、通常音量0〜100とは独立。EQ等の書込は引き続き実機未検証。Input Selectorや本体設定ダイヤルの押下には操作を割り当てない。
+表示する本体設定は配置時/接続後に読み取る。外部変更を再取得したい場合はPIの「本体状態を読む」を使う。Volume Limitは読み取りだけで、通常音量0〜100とは独立。EQ等の書込は引き続き実機未検証。Input SelectorやSound Mode/Digital Filterダイヤルの押下には操作を割り当てない。
+
+Volumeダイヤルは回転中の目標音量を暫定表示し、set_volume後のHEOSイベントで確定する（前後のget_volumeは行わない）。通知が1.5秒届かない場合・外部操作・切断時は暫定値を破棄して機器状態を表示する。
 
 ## 対応範囲・既知の問題
 

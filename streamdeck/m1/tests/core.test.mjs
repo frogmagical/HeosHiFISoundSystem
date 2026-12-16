@@ -105,15 +105,19 @@ test('rotation updates only confirmed state and press uses explicit set_mute', a
   assert.ok(f.writes.some(w => w.uri === 'player/set_mute?pid=-123&state=on'));
   assert.ok(f.writes.every(w => !/volume_up|toggle_mute/.test(w.uri)));
 });
-test('hundreds of rotation ticks coalesce; write rate and increase are bounded', async t => {
+test('dial ticks become ticks x step of volume, coalesced into few writes', async t => {
   const f = await fixture(t), c = await controller(t, f);
+  for (let i = 0; i < 5; i++) c.rotate(1);
+  assert.equal(c.provisionalVolume(), 15);
+  assert.equal(c.snapshot().amplifier.volume, 10);
+  await until(() => f.device.volume === 15 && c.provisionalVolume() === null);
+  assert.equal(f.writes.length, 1);
+  c.rotate(5, 2); await until(() => f.device.volume === 25 && c.provisionalVolume() === null);
+  c.rotate(-3); await until(() => f.device.volume === 22 && c.provisionalVolume() === null);
   for (let i = 0; i < 500; i++) c.rotate(100);
-  await until(() => f.writes.length === 1); await sleep(80);
-  assert.equal(f.writes.length, 1); assert.equal(f.device.volume, 11);
-  c.rotate(1); await until(() => f.writes.length === 2);
-  assert.ok(f.writes[1].at - f.writes[0].at >= 190);
-  assert.equal(f.device.volume, 12);
-  c.rotate(1, 3); await until(() => f.device.volume === 15);
+  await until(() => f.device.volume === 100 && c.provisionalVolume() === null);
+  assert.ok(f.writes.slice(3).every((w, i, all) => i === 0 || w.at - all[i - 1].at >= 45));
+  assert.ok(f.writes.map(w => Number(new URLSearchParams(w.uri.split('?')[1]).get('level'))).every((level, i, all) => i === 0 || level - all[i - 1] <= 10));
   assert.equal(c.rotate(1, 6), false);
 });
 
@@ -167,7 +171,7 @@ test('external mute/volume event changes the display; unknown/stale values are h
   f.event([...f.sockets][0], 'player_volume_changed', 'level=8&mute=on');
   await until(() => c.snapshot().amplifier.volume === 8);
   assert.equal(feedback(c.snapshot(), c.config).value, '8');
-  assert.equal(feedback(c.snapshot(), c.config).status, 'MUTE');
+  assert.equal(feedback(c.snapshot(), c.config).mute, true);
   const old = c.snapshot(); old.stale = true;
   assert.equal(feedback(old, c.config).value, '--');
   assert.equal(feedback(undefined, c.config).value, '--');
@@ -208,18 +212,14 @@ test('known mute can be released at HEOS level 50 without an independent cap', a
   assert.equal(c.snapshot().connection, 'ready');
   assert.equal(c.snapshot().generation, 1);
 });
-test('external transition crossing preflight read drops the intended adjustment', async t => {
-  let volumeReads = 0;
-  const f = await fixture(t, ({ socket, name, response, event, device }) => {
-    if (name === 'player/get_volume' && ++volumeReads === 2) {
-      device.volume = 1; event(socket, 'player_volume_changed', 'level=1&mute=off');
-      setTimeout(() => response(socket, name, 'pid=-123&level=10'), 5);
-      return true;
-    }
-  });
-  const c = await controller(t, f); c.rotate(1); await sleep(350);
-  assert.equal(f.writes.length, 0); assert.equal(c.snapshot().amplifier.volume, 1);
+test('an external change before the write drops the provisional target', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  c.rotate(3);
+  c.observer.setField('volume', 1, 'event/player_volume_changed'); c.observer.publish();
+  await sleep(300);
+  assert.equal(f.writes.length, 0); assert.equal(c.snapshot().amplifier.volume, 1); assert.equal(c.provisionalVolume(), null);
 });
+
 test('success acknowledgement alone never becomes a predicted volume', async t => {
   const f = await fixture(t, ({ socket, name, p, response }) => {
     if (name === 'player/set_volume') { response(socket, name, `pid=${p.get('pid')}&level=${p.get('level')}`); return true; }
@@ -229,33 +229,18 @@ test('success acknowledgement alone never becomes a predicted volume', async t =
   assert.equal(c.snapshot().amplifier.volume, 10);
 });
 
-test('a volume notification during post-write confirmation preserves the connection and observed value', async t => {
-  let confirming = false;
-  const f = await fixture(t, ({ socket, name, p, response, event, device }) => {
-    if (name === 'player/set_volume') {
-      device.volume = Number(p.get('level'));
-      confirming = true;
-      response(socket, name, `pid=${device.pid}&level=${device.volume}`);
-      return true;
-    }
-    if (name === 'player/get_volume' && confirming) {
-      confirming = false;
-      event(socket, 'player_volume_changed', `level=${device.volume}&mute=${device.mute}`);
-      response(socket, name, `pid=${device.pid}&level=10`);
-      return true;
-    }
+test('a write without a confirming notification is resynchronized by reading', async t => {
+  const f = await fixture(t, ({ socket, name, p, response, device }) => {
+    if (name === 'player/set_volume') { device.volume = Number(p.get('level')); response(socket, name, `pid=${device.pid}&level=${device.volume}`); return true; }
   });
   const c = await controller(t, f);
-  const states = [];
-  c.on('state', state => states.push(state));
-  c.rotate(1);
-  await until(() => f.writes.length === 1);
-  await sleep(250);
+  c.rotate(2); await until(() => f.writes.length === 1);
+  assert.equal(c.provisionalVolume(), 12);
+  await until(() => c.provisionalVolume() === null && c.snapshot().amplifier.volume === 12, 4000);
   assert.equal(c.snapshot().generation, 1);
-  assert.equal(c.snapshot().amplifier.volume, 11);
-  assert.ok(states.every(state => state.connection === 'ready' && !state.stale));
   assert.equal(f.writes.length, 1);
 });
+
 test('saved settings survive a controller restart with no implicit writes', async t => {
   const f = await fixture(t), c = await controller(t, f);
   const saved = JSON.parse(JSON.stringify(c.config)); await c.stop();
@@ -299,18 +284,12 @@ test('the send-time guard rechecks an external change after preflight', async t 
 });
 
 test('a complete resynchronization on the same socket invalidates an in-flight intent', async t => {
-  let active, reads = 0;
-  const f = await fixture(t, ({ socket, name, response }) => {
-    if (name === 'player/get_volume' && ++reads === 2) {
-      active.observer.state.stale = true; active.observer.publish();
-      active.observer.state.stale = false; active.observer.publish();
-      response(socket, name, 'pid=-123&level=10');
-      return true;
-    }
-  });
-  active = await controller(t, f);
+  const f = await fixture(t), active = await controller(t, f);
   const generation = active.snapshot().generation;
-  active.rotate(1); await sleep(350);
+  active.rotate(1);
+  active.observer.state.stale = true; active.observer.publish();
+  active.observer.state.stale = false; active.observer.publish();
+  await sleep(300);
   assert.equal(active.snapshot().generation, generation);
   assert.equal(f.writes.length, 0);
 });

@@ -9,6 +9,9 @@ let configuration = Promise.resolve();
 let inputs: Input[] = [], inputGeneration = -1, inputLoading: Promise<void> | undefined;
 let deviceClient: DeviceSettingsClient | undefined, deviceGeneration = -1, deviceSettings: DeviceSettings | undefined;
 let settingBusy = false;
+// Provisional Bass/Treble targets: dial ticks aggregate here and are written as one value.
+const levelTargets = new Map<'bass' | 'treble', number>();
+let levelTimer: ReturnType<typeof setTimeout> | undefined;
 let settingsReadGeneration = -1;
 const stepOf = (s: Settings = {}) => Number.isInteger(s.step) && s.step! >= 1 && s.step! <= 5 ? s.step! : 1;
 const operations: Record<string, string> = {
@@ -61,6 +64,7 @@ function configure(value: unknown) {
       const active = new M1Controller(config); controller = active;
       active.on('diagnostic', entry => { if (['connection', 'backoff'].includes(entry.event)) streamDeck.logger.info('HEOS', entry); else streamDeck.logger.warn('HEOS', entry); });
       active.on('state', () => {
+        if (!known()) levelTargets.clear();
         if (deviceGeneration >= 0 && deviceGeneration !== active.snapshot().generation) { deviceClient = undefined; deviceSettings = undefined; deviceGeneration = -1; }
         void renderAll(); void loadInputs(); maybeReadDeviceSettings();
       });
@@ -110,6 +114,26 @@ async function changeSetting(operation: string, settings: Settings, direction?: 
   return ok;
   } finally { settingBusy = false; }
 }
+function setLevel(operation: 'bass' | 'treble', value: (current: number) => number) {
+  const current = levelTargets.get(operation) ?? deviceSettings?.[operation];
+  if (!controller || !config.writesEnabled || !known() || typeof current !== 'number') return false;
+  levelTargets.set(operation, Math.max(-5, Math.min(5, value(current))));
+  void renderAll(); scheduleLevels(); return true;
+}
+function scheduleLevels(delay = 120) {
+  if (!levelTimer) levelTimer = setTimeout(() => { levelTimer = undefined; void flushLevels(); }, delay);
+}
+async function flushLevels() {
+  if (settingBusy) return scheduleLevels();
+  const entry = levelTargets.entries().next().value;
+  if (!entry) return;
+  const [operation, target] = entry;
+  const ok = deviceSettings?.[operation] === target || await changeSetting(operation, { value: target });
+  // On failure the provisional value is discarded and the device value is shown again.
+  if (!ok || levelTargets.get(operation) === target) levelTargets.delete(operation);
+  await renderAll();
+  if (levelTargets.size) scheduleLevels(0);
+}
 async function execute(settings: Settings, direction?: number): Promise<boolean> {
   if (!controller) return false;
   const active = controller;
@@ -118,6 +142,7 @@ async function execute(settings: Settings, direction?: number): Promise<boolean>
     if (operation === 'volumeLimit') { await refreshDeviceSettings(); await renderAll(); return true; }
     if (operation === 'volume_up' || operation === 'volume_down') return active.rotate(direction ?? (operation === 'volume_up' ? 1 : -1), stepOf(settings));
     if (operation === 'mute') return direction ? active.rotate(direction, stepOf(settings)) : active.toggleMute();
+    if ((operation === 'bass' || operation === 'treble') && direction) return setLevel(operation, current => current + direction * stepOf(settings));
     if (operation === 'input_cycle' || (operation === 'input' && direction)) {
       await loadInputs(); if (!inputs.length) return false;
       const media = known()?.amplifier.media as Record<string, unknown> | undefined;
@@ -128,6 +153,23 @@ async function execute(settings: Settings, direction?: number): Promise<boolean>
     if (['play_pause', 'play', 'pause', 'next', 'previous', 'heos'].includes(operation)) return active.control(operation as 'play_pause');
     return await changeSetting(operation, settings, direction);
   } catch (error) { logFailure('action', error, operation); return false; }
+}
+const svg = (body: string, w: number, h: number, viewBox = `0 0 ${w} ${h}`) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${viewBox}">${body}</svg>`).toString('base64')}`;
+// White speaker; red cross when muted; grey while the state is unknown.
+function speaker(size: number, mute: boolean, known: boolean) {
+  const color = known ? '#ffffff' : '#6b6b6b';
+  const waves = `<path d="M88 56a22 22 0 0 1 0 32M100 42a42 42 0 0 1 0 60" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"/>`;
+  const cross = '<path d="M90 58l28 28M118 58l-28 28" stroke="#e5383b" stroke-width="9" stroke-linecap="round"/>';
+  return svg(`<path d="M28 58h18l26-22v72l-26-22H28z" fill="none" stroke="${color}" stroke-width="7" stroke-linejoin="round"/>${mute && known ? cross : known ? waves : ''}`, size, size, '0 0 144 144');
+}
+function volumeBar(level: number | null) {
+  const w = 128, fill = level === null ? 0 : Math.round(w * level / 100);
+  return svg(`<rect y="3" width="${w}" height="6" rx="3" fill="#3c3c3c"/>${fill ? `<rect y="3" width="${fill}" height="6" rx="3" fill="#ffffff"/>` : ''}`, w, 12);
+}
+// -5..+5 dB from a centre 0 dB mark.
+function centreBar(value: number | null) {
+  const w = 160, mid = w / 2, span = value === null ? 0 : (mid - 4) * value / 5;
+  return svg(`<rect y="5" width="${w}" height="6" rx="3" fill="#3c3c3c"/>${span ? `<rect x="${Math.min(mid, mid + span)}" y="5" width="${Math.abs(span)}" height="6" fill="#ffffff"/>` : ''}<rect x="${mid - 1}" y="0" width="2" height="16" fill="${value === null ? '#6b6b6b' : '#ffffff'}"/>`, w, 16);
 }
 const xmlEscape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 function keyImage(title: string, subtitle: string, glyph: string) {
@@ -156,6 +198,8 @@ class M1Action extends SingletonAction<Settings> {
   private effective(settings: Settings = {}): Settings {
     return { ...settings, ...(this.definition.operation ? { operation: this.definition.operation } : {}), ...(this.definition.input ? { input: this.definition.input } : {}) };
   }
+  /** Dedicated Bass/Treble actions use the centre-bar layout and push-to-reset. */
+  private level() { return this.definition.id === 'bass' || this.definition.id === 'treble'; }
   private native(settings: Settings) { return !!this.definition.deviceSettings || (this.definition.legacy === true && ['bass', 'treble', 'direct', 'bassBoost', 'soundMode', 'digitalFilter', 'volumeLimit'].includes(settings.operation || '')); }
   needsDeviceSettings() { return [...this.actions].some(instance => this.native(this.effective(this.settings.get(instance.id)))); }
   private settings = new Map<string, Settings>();
@@ -169,10 +213,10 @@ class M1Action extends SingletonAction<Settings> {
       this.pending = false;
       for (const instance of this.actions) {
         const settings = this.effective(this.settings.get(instance.id)), state = known(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
-        const operation = settings.operation || 'play_pause', volume = feedback(state, config);
+        const operation = settings.operation || 'play_pause', volume = feedback(state, config, controller?.provisionalVolume());
         const play = state?.amplifier.playState === 'play' ? '再生中' : state?.amplifier.playState === 'pause' ? '一時停止' : state?.amplifier.playState === 'stop' ? '停止' : '--';
         const title = String(media.song || media.station || sourceLabel()), artist = String(media.artist || ''), album = String(media.album || '');
-        const settingValue = deviceSettings?.[operation as keyof DeviceSettings];
+        const settingValue = levelTargets.get(operation as 'bass') ?? deviceSettings?.[operation as keyof DeviceSettings];
         const display = ['bass', 'treble'].includes(operation) ? (typeof settingValue === 'number' ? `${settingValue > 0 ? '+' : ''}${settingValue} dB` : '--')
           : operation === 'volumeLimit' ? String(deviceSettings?.volumeLimit ?? '--')
           : ['direct', 'bassBoost'].includes(operation) ? (typeof settingValue === 'boolean' ? settingValue ? 'ON' : 'OFF' : '--')
@@ -189,8 +233,14 @@ class M1Action extends SingletonAction<Settings> {
             if (state && (known()?.generation !== state.generation || JSON.stringify(known()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
             if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.png`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
             else if (instance.isKey()) { await instance.setImage(image || keyImage(title, artist || sourceLabel(), this.definition.glyph)); await instance.setTitle(state ? `${title.slice(0, 18)}\n${artist.slice(0, 18)}\n${(album || play).slice(0, 18)}` : '--'); }
-          } else if (instance.isDial()) await instance.setFeedback(this.family === 'volume' ? volume : { title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
-          else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, state?.amplifier.mute === 'on' ? 'MUTE' : volume.status, this.definition.glyph) : keyImage(actionTitle, state ? display : '--', this.definition.glyph)); }
+          } else if (instance.isDial() && this.family === 'volume') {
+            await instance.setFeedback({ title: volume.title, icon: speaker(40, volume.mute, !!state), value: volume.level === null ? '--' : `${volume.level}%`, bar: volumeBar(volume.level), status: volume.status });
+            await instance.setImage(speaker(144, volume.mute, !!state && config.writesEnabled));
+          } else if (instance.isDial() && this.level()) {
+            const level = state && typeof settingValue === 'number' ? settingValue : null;
+            await instance.setFeedback({ title: this.definition.name, value: display, bar: centreBar(level), status: !state ? '未接続' : config.writesEnabled ? '' : '操作無効' });
+          } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
+          else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, volume.mute ? 'MUTE' : volume.status, this.definition.glyph) : keyImage(actionTitle, state ? display : '--', this.definition.glyph)); }
           this.rendered.set(instance.id, signature);
         } catch (error) { logFailure('display', error); }
       }
@@ -206,11 +256,13 @@ class M1Action extends SingletonAction<Settings> {
     const settings = this.effective(ev.payload.settings || this.settings.get(ev.action.id));
     const ok = this.family === 'volume' ? controller?.rotate(ev.payload.ticks, stepOf(settings))
       : this.definition.legacy && ['play_pause', 'play', 'pause', 'next', 'previous'].includes(settings.operation || 'play_pause') ? await controller?.control(ev.payload.ticks > 0 ? 'next' : 'previous')
-      : await execute(settings, Math.sign(ev.payload.ticks));
+      : await execute(settings, ev.payload.ticks);
     if (!ok) await ev.action.showAlert();
   }
   private async press(settings: Settings) { return this.family === 'volume' ? controller?.toggleMute() : execute(this.effective(settings)); }
-  override async onDialUp(ev: DialUpEvent<Settings>) { if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
+  override async onDialUp(ev: DialUpEvent<Settings>) {
+    if (this.level()) { if (!setLevel(this.definition.id as 'bass', () => 0)) await ev.action.showAlert(); return; }
+    if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onKeyUp(ev: KeyUpEvent<Settings>) { if (this.definition.readOnly) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onTouchTap(ev: TouchTapEvent<Settings>) { if (!this.definition.legacy) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, saved }); }

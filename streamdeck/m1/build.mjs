@@ -15,7 +15,7 @@ if (locked.version !== metadata.version || locked.packages[''].version !== metad
 }
 const out = 'dist/com.frogmagical.heosm1.sdPlugin';
 fs.mkdirSync(out, { recursive: true });
-for (const file of ['.sdignore', 'manifest.json', 'layouts/volume.json', 'layouts/control.json', 'layouts/nowplaying.json', 'ui/index.html', 'ui/inspector.js']) {
+for (const file of ['.sdignore', 'manifest.json', 'layouts/volume.json', 'layouts/control.json', 'layouts/nowplaying.json', 'layouts/level.json', 'ui/index.html', 'ui/inspector.js']) {
   fs.mkdirSync(path.dirname(`${out}/${file}`), { recursive: true });
   fs.copyFileSync(`plugin/${file}`, `${out}/${file}`);
 }
@@ -44,6 +44,10 @@ function icon(size, label = '') {
     const r = Math.hypot(x / size - 0.5, y / size - 0.5);
     const col = Math.floor((x - left) / scale), row = Math.floor((y - top) / scale);
     const glyph = font[label[Math.floor(col / 6)]]?.split('/');
+    // 'SPK': speaker glyph (body, cone and two waves) for the volume dial before the plugin sets its live icon.
+    const u = x / size, v = y / size, d = Math.hypot(u - 0.55, v - 0.5), a = Math.abs(v - 0.5);
+    const speaker = (u >= 0.2 && u <= 0.33 && a <= 0.1) || (u > 0.33 && u <= 0.5 && a <= 0.1 + (u - 0.33) * 1.2) || (u > 0.58 && a < (u - 0.5) * 1.1 && ((d > 0.13 && d < 0.18) || (d > 0.25 && d < 0.3)));
+    if (label === 'SPK') { const i = y * (size * 4 + 1) + 1 + x * 4; rows[i] = rows[i + 1] = rows[i + 2] = speaker ? 240 : 18; rows[i + 3] = 255; continue; }
     const lit = label ? row >= 0 && row < 7 && col >= 0 && col % 6 < 5 && glyph?.[row]?.[col % 6] === '1' : (r > 0.29 && r < 0.34) || (Math.abs(x / size - 0.5) < 0.035 && y / size > 0.16 && y / size < 0.45);
     const i = y * (size * 4 + 1) + 1 + x * 4;
     rows[i] = lit ? 110 : 18; rows[i + 1] = lit ? 205 : 18; rows[i + 2] = lit ? 255 : 18; rows[i + 3] = 255;

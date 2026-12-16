@@ -6,7 +6,7 @@
     "controllers": [
       "Encoder"
     ],
-    "glyph": "VOL",
+    "glyph": "SPK",
     "step": true,
     "help": "回転で音量増減、押して離すとミュート。"
   },

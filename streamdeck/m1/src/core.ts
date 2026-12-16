@@ -63,7 +63,7 @@ class ControlSession extends Session {
   override permits(uri: string) { return super.permits(uri) || extraReadPattern.test(uri) || writePattern.test(uri); }
   override beforeSend(uri: string) { if (writePattern.test(uri)) this.guard(uri, this); }
 }
-type Ticket = { session: Session; generation: number; epoch: number; pid: string; kind: 'volume' | 'mute' | 'control'; step?: number; uri: string; consumed: boolean };
+type Ticket = { session: Session; generation: number; epoch: number; pid: string; kind: 'volume' | 'mute' | 'control'; observed?: number; from?: number; uri: string; consumed: boolean };
 export type Input = { id: string; name: string };
 export class M1Controller extends EventEmitter {
   readonly observer: Observer;
@@ -71,9 +71,14 @@ export class M1Controller extends EventEmitter {
   readonly abort = new AbortController();
   private ticket: Ticket | null = null;
   private intentEpoch = 0;
-  private pending = 0;
+  // Provisional dial target: the latest intent only, never a queue of old targets.
+  private desired: number | null = null;
+  private sent: number | null = null;
+  // Levels explained by the current burst (its base and our own writes); any other level is an external change.
+  private ours = new Set<number>();
   private busy = false;
   private timer?: ReturnType<typeof setTimeout>;
+  private settle?: ReturnType<typeof setTimeout>;
   private disposed = false;
   private lastSend = 0;
   private runPromise?: Promise<void>;
@@ -81,8 +86,8 @@ export class M1Controller extends EventEmitter {
   constructor(config: Config, options: Partial<ObserverOptions> & { intervalMs?: number } = {}) {
     super();
     this.config = Object.freeze(normalize(config));
-    // Production cannot lower this rate limit. Test code may use a longer interval.
-    this.intervalMs = Math.max(200, options.intervalMs || 200);
+    // Minimum spacing between volume writes. Ticks are aggregated into one target, not dropped.
+    this.intervalMs = Math.max(50, options.intervalMs || 80);
     this.observer = new Observer({
       ...options, serial: this.config.serial, model: 'Marantz MODEL M1',
       record: (type, data) => {
@@ -103,11 +108,22 @@ export class M1Controller extends EventEmitter {
     this.observer.on('state', (state: State) => {
       if (state.stale || state.connection !== 'ready') {
         this.intentEpoch++;
-        this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+        this.drop();
+      } else if (this.desired !== null) {
+        const level = state.amplifier.volume;
+        if (!Number.isInteger(level) || !this.ours.has(level!)) this.drop(); // external change wins
+        else if (level === this.desired && level === this.sent && !this.busy && !this.timer) this.drop(); // caught up
       }
       this.emit('state', state);
     });
   }
+  private drop() {
+    this.desired = null; this.sent = null; this.ours.clear();
+    clearTimeout(this.timer); this.timer = undefined;
+    clearTimeout(this.settle); this.settle = undefined;
+  }
+  /** Unconfirmed target shown while the dial is moving; the observer state stays device-only. */
+  provisionalVolume() { return this.desired; }
   start() { this.runPromise ??= this.observer.run(this.abort.signal); return this.runPromise; }
   snapshot() { return this.observer.snapshot(); }
   device() {
@@ -151,16 +167,17 @@ export class M1Controller extends EventEmitter {
     const [command, query] = uri.split('?'), fields = parameters(query);
     if (!ticket || ticket.consumed || ticket.uri !== uri || ticket.epoch !== this.intentEpoch || ticket.session !== session || this.observer.session !== session || ticket.generation !== state.generation || ticket.pid !== this.observer.pid || fields.pid !== ticket.pid) throw new Error('失効した操作要求');
     if (ticket.kind === 'control') { ticket.consumed = true; return; }
+    if (command === 'player/set_volume') {
+      const next = Number(fields.level), current = state.amplifier.volume;
+      // Event-synchronized level must be unchanged since the write was planned; one write rises at most 10.
+      if (ticket.kind !== 'volume' || !Number.isInteger(next) || next < 0 || next > 100 || current !== ticket.observed || next > (ticket.from ?? Number(current)) + 10) throw new Error('音量制限');
+      ticket.consumed = true; return;
+    }
     this.fresh(state, 'volume');
     const volume = state.amplifier.volume;
     if (!Number.isInteger(volume) || Number(volume) < 0 || Number(volume) > 100) throw new Error('音量不明');
-    if (command === 'player/set_volume') {
-      const next = Number(fields.level);
-      if (ticket.kind !== 'volume' || !Number.isInteger(next) || next < 0 || next > 100 || next > Number(volume) + (ticket.step || 1)) throw new Error('音量制限');
-    } else {
-      this.fresh(state, 'mute');
-      if (ticket.kind !== 'mute' || !['on', 'off'].includes(state.amplifier.mute || '')) throw new Error('ミュート状態不明');
-    }
+    this.fresh(state, 'mute');
+    if (ticket.kind !== 'mute' || !['on', 'off'].includes(state.amplifier.mute || '')) throw new Error('ミュート状態不明');
     ticket.consumed = true;
   }
   private async read(field: 'volume' | 'mute', ticket: Ticket, confirming = false) {
@@ -183,27 +200,72 @@ export class M1Controller extends EventEmitter {
     this.observer.publish();
   }
   rotate(ticks: number, step = 1): boolean {
-    try { this.writable(); } catch { return false; }
+    let state: State;
+    try { state = this.writable(); } catch { return false; }
     if (!Number.isInteger(ticks) || ticks === 0 || !Number.isInteger(step) || step < 1 || step > 5) return false;
-    // No unbounded backlog. A burst and its trailing request are capped to one step.
-    this.pending = Math.max(-step, Math.min(step, this.pending + Math.sign(ticks) * step));
+    const current = state.amplifier.volume;
+    if (!Number.isInteger(current) || state.observedAt.volume?.generation !== state.generation) { this.observer.dirty = true; return false; }
+    if (this.desired === null) { this.ours.clear(); this.ours.add(current!); }
+    this.desired = Math.max(0, Math.min(100, (this.desired ?? current!) + ticks * step));
+    this.emit('state', this.snapshot());
     this.schedule();
     return true;
   }
   private schedule() {
-    if (this.busy || this.timer || !this.pending || this.disposed) return;
-    this.timer = setTimeout(() => { this.timer = undefined; void this.perform('volume'); }, Math.max(50, this.intervalMs - (Date.now() - this.lastSend)));
+    if (this.busy || this.timer || this.desired === null || this.disposed) return;
+    this.timer = setTimeout(() => { this.timer = undefined; void this.sendVolume(); }, Math.max(40, this.intervalMs - (Date.now() - this.lastSend)));
   }
   async toggleMute(): Promise<boolean> {
     if (this.busy || this.disposed) return false;
     try { this.writable(); } catch { return false; }
-    this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+    this.drop();
     return this.perform('mute');
   }
-  private async perform(kind: 'volume' | 'mute'): Promise<boolean> {
+  // Volume: synchronized level -> aggregated target -> set_volume; HEOS events confirm. No pre/post reads.
+  private async sendVolume(): Promise<boolean> {
+    if (this.busy || this.disposed || this.desired === null) return false;
+    this.busy = true;
+    const session = this.observer.session;
+    let ticket: Ticket | null = null;
+    try {
+      const state = this.writable(), current = state.amplifier.volume;
+      if (!session || !this.observer.pid) throw new Error('未接続');
+      if (!Number.isInteger(current) || state.observedAt.volume?.generation !== state.generation) throw new Error('音量不明');
+      const from = this.sent ?? current!, desired = this.desired;
+      if (desired === from) { if (desired === current) this.drop(); return false; }
+      const next = desired > from ? Math.min(desired, from + 10) : desired;
+      ticket = { session, generation: state.generation, epoch: this.intentEpoch, pid: this.observer.pid, kind: 'volume', observed: current!, from, uri: `player/set_volume?pid=${this.observer.pid}&level=${next}`, consumed: false };
+      this.ticket = ticket;
+      this.lastSend = Date.now();
+      this.ours.add(next);
+      await session.command(ticket.uri);
+      if (ticket.epoch !== this.intentEpoch || this.desired === null) return true;
+      this.sent = next;
+      // If no notification confirms the target, drop the provisional value and resynchronize by reading.
+      clearTimeout(this.settle);
+      this.settle = setTimeout(() => {
+        this.settle = undefined;
+        if (this.desired === null || this.busy || this.timer) return;
+        this.diagnostic('volume_unconfirmed');
+        this.drop(); this.observer.dirty = true; this.emit('state', this.snapshot());
+      }, 1500);
+      return true;
+    } catch (error) {
+      this.diagnostic('operation_failed', error, { operation: 'volume', phase: ticket?.consumed ? 'write' : 'preflight', command: ticket?.uri.replace(/pid=-?\d+/, 'pid=<target>') || 'player/set_volume' });
+      this.drop();
+      // Never retry a write. If its outcome is uncertain, reconnect and observe from scratch.
+      if (ticket?.consumed && this.observer.session === session) session?.close();
+      else this.emit('state', this.snapshot());
+      return false;
+    } finally {
+      this.ticket = null; this.busy = false;
+      if (this.desired !== null && this.desired === this.sent && this.snapshot().amplifier.volume === this.desired) { this.drop(); this.emit('state', this.snapshot()); }
+      else this.schedule();
+    }
+  }
+  private async perform(kind: 'mute'): Promise<boolean> {
     if (this.busy || this.disposed) return false;
     this.busy = true;
-    const delta = this.pending; this.pending = 0;
     const session = this.observer.session;
     const generation = this.observer.state.generation;
     let ticket: Ticket | null = null;
@@ -211,22 +273,13 @@ export class M1Controller extends EventEmitter {
     try {
       this.writable();
       if (!session || !this.observer.pid) throw new Error('未接続');
-      ticket = { session, generation, epoch: this.intentEpoch, pid: this.observer.pid, kind, step: Math.abs(delta) || 1, uri: '', consumed: false };
+      ticket = { session, generation, epoch: this.intentEpoch, pid: this.observer.pid, kind, uri: '', consumed: false };
       await this.read('volume', ticket);
-      if (kind === 'mute') await this.read('mute', ticket);
+      await this.read('mute', ticket);
       const state = this.writable();
-      let uri: string;
-      if (kind === 'volume') {
-        if (!delta) return false;
-        const current = state.amplifier.volume!;
-        if (delta > 0 && current >= 100) return false;
-        const next = Math.max(0, Math.min(100, current + delta));
-        if (next === current) return false;
-        uri = `player/set_volume?pid=${ticket.pid}&level=${next}`;
-      } else uri = `player/set_mute?pid=${ticket.pid}&state=${state.amplifier.mute === 'on' ? 'off' : 'on'}`;
+      const uri = `player/set_mute?pid=${ticket.pid}&state=${state.amplifier.mute === 'on' ? 'off' : 'on'}`;
       ticket.uri = uri;
       this.ticket = ticket;
-      this.lastSend = Date.now();
       phase = 'write';
       await session.command(uri);
       this.ticket = null;
@@ -235,13 +288,11 @@ export class M1Controller extends EventEmitter {
       return true;
     } catch (error) {
       this.diagnostic('operation_failed', error, { operation: kind, phase, command: ticket?.uri.replace(/pid=-?\d+/, 'pid=<target>') || `player/get_${kind}` });
-      this.pending = 0;
       // Never retry a write. If its outcome is uncertain, reconnect and observe from scratch.
       if (ticket?.consumed && this.observer.session === session) session?.close();
       return false;
     } finally {
       this.ticket = null; this.busy = false;
-      this.schedule();
     }
   }
   async inputs(): Promise<Input[]> {
@@ -269,7 +320,7 @@ export class M1Controller extends EventEmitter {
   }
   async control(operation: 'play_pause' | 'play' | 'pause' | 'next' | 'previous' | 'input' | 'heos', input?: string): Promise<boolean> {
     if (this.busy || this.disposed) return false;
-    this.busy = true; this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+    this.busy = true; this.drop();
     let ticket: Ticket | undefined;
     try {
       const state = this.writable(), session = this.observer.session!, pid = this.observer.pid!;
@@ -309,7 +360,7 @@ export class M1Controller extends EventEmitter {
   }
   async deviceSetting(operation: string, action: (verify: () => void) => Promise<void>): Promise<boolean> {
     if (this.busy || this.disposed) return false;
-    this.busy = true; this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+    this.busy = true; this.drop();
     try {
       const state = this.writable(), generation = state.generation, epoch = this.intentEpoch;
       const verify = () => { if (this.writable().generation !== generation || this.intentEpoch !== epoch) throw new Error('失効した操作要求'); };
@@ -319,18 +370,17 @@ export class M1Controller extends EventEmitter {
     finally { this.busy = false; }
   }
   async stop() {
-    this.disposed = true; this.pending = 0; this.ticket = null;
-    clearTimeout(this.timer); this.timer = undefined;
+    this.disposed = true; this.ticket = null;
+    this.drop();
     this.abort.abort();
     await this.runPromise;
     this.removeAllListeners();
   }
 }
 
-export function feedback(state: State | undefined, config: Config) {
+export function feedback(state: State | undefined, config: Config, provisional: number | null = null) {
   const known = !!state && state.connection === 'ready' && !state.stale && Number.isInteger(state.amplifier.volume) && ['on', 'off'].includes(state.amplifier.mute || '');
-  return {
-    title: 'MODEL M1', value: known ? String(state!.amplifier.volume) : '--',
-    status: !known ? '接続・状態確認中' : state!.amplifier.mute === 'on' ? 'MUTE' : !config.writesEnabled ? '操作無効' : '操作有効'
-  };
+  const level = known ? provisional ?? state!.amplifier.volume! : null;
+  // Status is only for conditions that need attention; normal operation shows none.
+  return { title: 'MODEL M1', value: level === null ? '--' : String(level), level, mute: known && state!.amplifier.mute === 'on', status: !known ? '未接続' : !config.writesEnabled ? '操作無効' : '' };
 }

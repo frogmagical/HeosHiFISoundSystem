@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "m1-level",
+  "items": [
+    { "key": "title", "type": "text", "rect": [0, 4, 200, 20], "font": { "size": 14, "weight": 600 }, "alignment": "center", "value": "--" },
+    { "key": "value", "type": "text", "rect": [0, 28, 200, 30], "font": { "size": 22, "weight": 600 }, "alignment": "center", "value": "--" },
+    { "key": "bar", "type": "pixmap", "rect": [20, 62, 160, 16], "value": "" },
+    { "key": "status", "type": "text", "rect": [0, 78, 200, 20], "font": { "size": 12 }, "color": "#ff6b6b", "alignment": "center", "value": "" }
+  ]
+}
