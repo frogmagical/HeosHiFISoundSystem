@@ -10,8 +10,9 @@
 !imgs/icon@2x.png
 !imgs/actions/
 !imgs/actions/*.png
+!imgs/actions/*.svg
 !layouts/
-!layouts/volume.json
+!layouts/level.json
 !layouts/control.json
 !layouts/nowplaying.json
 !ui/

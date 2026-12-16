@@ -15,7 +15,7 @@ if (locked.version !== metadata.version || locked.packages[''].version !== metad
 }
 const out = 'dist/com.frogmagical.heosm1.sdPlugin';
 fs.mkdirSync(out, { recursive: true });
-for (const file of ['.sdignore', 'manifest.json', 'layouts/volume.json', 'layouts/control.json', 'layouts/nowplaying.json', 'layouts/level.json', 'ui/index.html', 'ui/inspector.js']) {
+for (const file of ['.sdignore', 'manifest.json', 'layouts/control.json', 'layouts/nowplaying.json', 'layouts/level.json', 'ui/index.html', 'ui/inspector.js']) {
   fs.mkdirSync(path.dirname(`${out}/${file}`), { recursive: true });
   fs.copyFileSync(`plugin/${file}`, `${out}/${file}`);
 }
@@ -24,6 +24,10 @@ await build({ entryPoints: ['src/plugin.ts'], outfile: `${out}/bin/plugin.js`, b
   banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' }, legalComments: 'eof' });
 await build({ entryPoints: ['src/core.ts'], outfile: 'dist/core.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24',
   banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' } });
+await build({ entryPoints: ['src/icons.ts'], outfile: 'dist/icons.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24' });
+const lineIcons = await import(`./dist/icons.mjs?${Date.now()}`);
+// Line-art SVG dial icons, identical to the live images the plugin sets.
+const svgIcons = { 'volume-dial': lineIcons.speakerBody(false), volume: lineIcons.speakerBody(false), bass: lineIcons.waveBody('bass'), treble: lineIcons.waveBody('treble') };
 // Original geometric icon, generated locally without image libraries or third-party art.
 await build({ entryPoints: ['src/device-settings.ts'], outfile: 'dist/device-settings.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24' });
 function crc32(data) { let n = 0xffffffff; for (const byte of data) { n ^= byte; for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0); } return (n ^ 0xffffffff) >>> 0; }
@@ -44,13 +48,9 @@ function icon(size, label = '') {
     const r = Math.hypot(x / size - 0.5, y / size - 0.5);
     const col = Math.floor((x - left) / scale), row = Math.floor((y - top) / scale);
     const glyph = font[label[Math.floor(col / 6)]]?.split('/');
-    // 'SPK': speaker glyph (body, cone and two waves) for the volume dial before the plugin sets its live icon.
-    const u = x / size, v = y / size, d = Math.hypot(u - 0.55, v - 0.5), a = Math.abs(v - 0.5);
-    const speaker = (u >= 0.2 && u <= 0.33 && a <= 0.1) || (u > 0.33 && u <= 0.5 && a <= 0.1 + (u - 0.33) * 1.2) || (u > 0.58 && a < (u - 0.5) * 1.1 && ((d > 0.13 && d < 0.18) || (d > 0.25 && d < 0.3)));
-    if (label === 'SPK') { const i = y * (size * 4 + 1) + 1 + x * 4; rows[i] = rows[i + 1] = rows[i + 2] = speaker ? 240 : 18; rows[i + 3] = 255; continue; }
     const lit = label ? row >= 0 && row < 7 && col >= 0 && col % 6 < 5 && glyph?.[row]?.[col % 6] === '1' : (r > 0.29 && r < 0.34) || (Math.abs(x / size - 0.5) < 0.035 && y / size > 0.16 && y / size < 0.45);
     const i = y * (size * 4 + 1) + 1 + x * 4;
-    rows[i] = lit ? 110 : 18; rows[i + 1] = lit ? 205 : 18; rows[i + 2] = lit ? 255 : 18; rows[i + 3] = 255;
+    rows[i] = rows[i + 1] = rows[i + 2] = lit ? 240 : 18; rows[i + 3] = 255;
   }
   const h = Buffer.alloc(13); h.writeUInt32BE(size); h.writeUInt32BE(size, 4); h[8] = 8; h[9] = 6;
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]), chunk('IHDR', h), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
@@ -59,11 +59,12 @@ fs.mkdirSync(`${out}/imgs`, { recursive: true });
 fs.writeFileSync(`${out}/imgs/icon.png`, icon(72));
 fs.writeFileSync(`${out}/imgs/icon@2x.png`, icon(144));
 fs.mkdirSync(`${out}/imgs/actions`, { recursive: true });
-const expectedIcons = new Set(definitions.flatMap(d => [`${d.id}.png`, `${d.id}@2x.png`]));
+const expectedIcons = new Set(definitions.flatMap(d => svgIcons[d.id] ? [`${d.id}.svg`] : [`${d.id}.png`, `${d.id}@2x.png`]));
 for (const file of fs.readdirSync(`${out}/imgs/actions`)) {
-  if (file.endsWith('.png') && !expectedIcons.has(file)) fs.unlinkSync(`${out}/imgs/actions/${file}`);
+  if (/\.(png|svg)$/.test(file) && !expectedIcons.has(file)) fs.unlinkSync(`${out}/imgs/actions/${file}`);
 }
 for (const definition of definitions) {
+  if (svgIcons[definition.id]) { fs.writeFileSync(`${out}/imgs/actions/${definition.id}.svg`, lineIcons.svgDocument(svgIcons[definition.id])); continue; }
   fs.writeFileSync(`${out}/imgs/actions/${definition.id}.png`, icon(72, definition.glyph));
   fs.writeFileSync(`${out}/imgs/actions/${definition.id}@2x.png`, icon(144, definition.glyph));
 }

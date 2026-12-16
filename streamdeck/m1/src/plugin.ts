@@ -2,6 +2,7 @@ import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpE
 import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
+import { speakerBody, svgDocument, waveBody } from './icons.js';
 type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
 let config: Config = { ...defaults }, controller: M1Controller | undefined;
@@ -155,21 +156,12 @@ async function execute(settings: Settings, direction?: number): Promise<boolean>
   } catch (error) { logFailure('action', error, operation); return false; }
 }
 const svg = (body: string, w: number, h: number, viewBox = `0 0 ${w} ${h}`) => `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${viewBox}">${body}</svg>`).toString('base64')}`;
-// White speaker; red cross when muted; grey while the state is unknown.
-function speaker(size: number, mute: boolean, known: boolean) {
-  const color = known ? '#ffffff' : '#6b6b6b';
-  const waves = `<path d="M88 56a22 22 0 0 1 0 32M100 42a42 42 0 0 1 0 60" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round"/>`;
-  const cross = '<path d="M90 58l28 28M118 58l-28 28" stroke="#e5383b" stroke-width="9" stroke-linecap="round"/>';
-  return svg(`<path d="M28 58h18l26-22v72l-26-22H28z" fill="none" stroke="${color}" stroke-width="7" stroke-linejoin="round"/>${mute && known ? cross : known ? waves : ''}`, size, size, '0 0 144 144');
-}
-function volumeBar(level: number | null) {
-  const w = 128, fill = level === null ? 0 : Math.round(w * level / 100);
-  return svg(`<rect y="3" width="${w}" height="6" rx="3" fill="#3c3c3c"/>${fill ? `<rect y="3" width="${fill}" height="6" rx="3" fill="#ffffff"/>` : ''}`, w, 12);
-}
+const icon = (body: string, size = 144) => `data:image/svg+xml;base64,${Buffer.from(svgDocument(body, size)).toString('base64')}`;
 // -5..+5 dB from a centre 0 dB mark.
+// Same box as the $B1 indicator (108x20); bar thickness/rounding approximates the native bar.
 function centreBar(value: number | null) {
-  const w = 160, mid = w / 2, span = value === null ? 0 : (mid - 4) * value / 5;
-  return svg(`<rect y="5" width="${w}" height="6" rx="3" fill="#3c3c3c"/>${span ? `<rect x="${Math.min(mid, mid + span)}" y="5" width="${Math.abs(span)}" height="6" fill="#ffffff"/>` : ''}<rect x="${mid - 1}" y="0" width="2" height="16" fill="${value === null ? '#6b6b6b' : '#ffffff'}"/>`, w, 16);
+  const w = 108, mid = w / 2, span = value === null ? 0 : (mid - 4) * value / 5;
+  return svg(`<rect x="0" y="6" width="${w}" height="8" rx="4" fill="#4d4d4d"/>${span ? `<rect x="${Math.min(mid, mid + span)}" y="6" width="${Math.abs(span)}" height="8" rx="${Math.abs(span) >= 8 ? 4 : 0}" fill="#ffffff"/>` : ''}<rect x="${mid - 1}" y="2" width="2" height="16" rx="1" fill="${value === null ? '#6b6b6b' : '#ffffff'}"/>`, w, 20);
 }
 const xmlEscape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 function keyImage(title: string, subtitle: string, glyph: string) {
@@ -234,11 +226,14 @@ class M1Action extends SingletonAction<Settings> {
             if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.png`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
             else if (instance.isKey()) { await instance.setImage(image || keyImage(title, artist || sourceLabel(), this.definition.glyph)); await instance.setTitle(state ? `${title.slice(0, 18)}\n${artist.slice(0, 18)}\n${(album || play).slice(0, 18)}` : '--'); }
           } else if (instance.isDial() && this.family === 'volume') {
-            await instance.setFeedback({ title: volume.title, icon: speaker(40, volume.mute, !!state), value: volume.level === null ? '--' : `${volume.level}%`, bar: volumeBar(volume.level), status: volume.status });
-            await instance.setImage(speaker(144, volume.mute, !!state && config.writesEnabled));
+            // Built-in $B1: title / icon / value / indicator, the same layout as the standard volume dial.
+            await instance.setFeedback({ title: { value: volume.status ? `MODEL M1  ${volume.status}` : 'MODEL M1', color: volume.status ? '#ff5a5a' : '#ffffff' }, icon: icon(speakerBody(volume.mute, !!state), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
+            await instance.setImage(icon(speakerBody(volume.mute, !!state && config.writesEnabled)));
           } else if (instance.isDial() && this.level()) {
             const level = state && typeof settingValue === 'number' ? settingValue : null;
-            await instance.setFeedback({ title: this.definition.name, value: display, bar: centreBar(level), status: !state ? '未接続' : config.writesEnabled ? '' : '操作無効' });
+            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = this.definition.id as 'bass';
+            await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
+            await instance.setImage(icon(waveBody(kind, !!state && config.writesEnabled)));
           } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
           else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, volume.mute ? 'MUTE' : volume.status, this.definition.glyph) : keyImage(actionTitle, state ? display : '--', this.definition.glyph)); }
           this.rendered.set(instance.id, signature);

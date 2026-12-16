@@ -2,10 +2,10 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
   "id": "m1-nowplaying",
   "items": [
-    { "key": "cover", "type": "pixmap", "rect": [0, 0, 80, 80], "value": "imgs/icon.png" },
-    { "key": "title", "type": "text", "rect": [84, 0, 112, 26], "font": { "size": 15 }, "value": "--" },
-    { "key": "artist", "type": "text", "rect": [84, 28, 112, 24], "font": { "size": 13 }, "value": "" },
-    { "key": "album", "type": "text", "rect": [84, 53, 112, 23], "font": { "size": 12 }, "value": "" },
-    { "key": "status", "type": "text", "rect": [2, 80, 196, 20], "font": { "size": 12 }, "value": "接続・状態確認中" }
+    { "key": "cover", "type": "pixmap", "rect": [8, 8, 72, 72], "value": "imgs/icon.png" },
+    { "key": "title", "type": "text", "rect": [88, 8, 104, 24], "font": { "size": 16, "weight": 600 }, "value": "--" },
+    { "key": "artist", "type": "text", "rect": [88, 34, 104, 22], "font": { "size": 13 }, "value": "" },
+    { "key": "album", "type": "text", "rect": [88, 56, 104, 22], "font": { "size": 13 }, "color": "#9a9a9a", "value": "" },
+    { "key": "status", "type": "text", "rect": [8, 80, 184, 18], "font": { "size": 12 }, "color": "#9a9a9a", "value": "" }
   ]
 }
