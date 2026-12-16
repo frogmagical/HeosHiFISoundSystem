@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.frogmagical.heosm1",
   "Name": "HEOS M1",
-  "Version": "0.3.0.0",
+  "Version": "0.3.1.0",
   "Author": "HeosHiFISoundSystem contributors",
   "Description": "MODEL M1 controls, playback, now playing and device settings.",
   "Category": "HEOS M1",
@@ -24,56 +24,234 @@
   ],
   "Actions": [
     {
-      "UUID": "com.frogmagical.heosm1.volume",
-      "Name": "M1 Volume / Mute",
-      "Icon": "imgs/icon",
-      "Tooltip": "M1音量。ダイヤル回転で増減、押下/ボタンでミュート。",
+      "UUID": "com.frogmagical.heosm1.volume-dial",
+      "Name": "Volume",
+      "Icon": "imgs/actions/volume-dial",
+      "Tooltip": "回転で音量増減、押して離すとミュート。",
       "Controllers": [
-        "Encoder",
-        "Keypad"
+        "Encoder"
       ],
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/icon"
+          "Image": "imgs/actions/volume-dial"
         }
       ],
       "Encoder": {
         "layout": "layouts/volume.json",
         "TriggerDescription": {
-          "Rotate": "音量を調整",
-          "Push": "ミュート切替（離したとき）"
+          "Rotate": "音量増減",
+          "Push": "ミュート切替"
         }
       }
     },
     {
-      "UUID": "com.frogmagical.heosm1.control",
-      "Name": "M1 Control",
-      "Icon": "imgs/icon",
-      "Tooltip": "入力・再生・本体設定を選択",
+      "UUID": "com.frogmagical.heosm1.mute",
+      "Name": "Mute",
+      "Icon": "imgs/actions/mute",
+      "Tooltip": "キーでミュートON/OFF。",
       "Controllers": [
-        "Keypad",
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/mute"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.volume-up",
+      "Name": "Volume Up",
+      "Icon": "imgs/actions/volume-up",
+      "Tooltip": "キーで音量を上げます。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/volume-up"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.volume-down",
+      "Name": "Volume Down",
+      "Icon": "imgs/actions/volume-down",
+      "Tooltip": "キーで音量を下げます。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/volume-down"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.optical",
+      "Name": "Optical",
+      "Icon": "imgs/actions/optical",
+      "Tooltip": "光デジタル入力へ切り替えます。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/optical"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.hdmi",
+      "Name": "HDMI",
+      "Icon": "imgs/actions/hdmi",
+      "Tooltip": "HDMI入力へ切り替えます。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/hdmi"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.analog",
+      "Name": "Analog",
+      "Icon": "imgs/actions/analog",
+      "Tooltip": "アナログ入力へ切り替えます。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/analog"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.heos-queue",
+      "Name": "HEOS Queue",
+      "Icon": "imgs/actions/heos-queue",
+      "Tooltip": "既存HEOSキューを再開。Spotify Connect等の直前セッションへの復帰ではありません。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/heos-queue"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.input-selector",
+      "Name": "Input Selector",
+      "Icon": "imgs/actions/input-selector",
+      "Tooltip": "回転で実機が列挙した入力を順送り/逆送り。押下には操作を割り当てません。",
+      "Controllers": [
         "Encoder"
       ],
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/icon"
+          "Image": "imgs/actions/input-selector"
         }
       ],
       "Encoder": {
         "layout": "layouts/control.json",
         "TriggerDescription": {
-          "Rotate": "選択した操作 / 曲送り・戻し",
-          "Push": "実行"
+          "Rotate": "増減 / 順送り",
+          "Push": "操作なし"
         }
       }
     },
     {
+      "UUID": "com.frogmagical.heosm1.play",
+      "Name": "Play",
+      "Icon": "imgs/actions/play",
+      "Tooltip": "再生。音源によって未対応の場合があります。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/play"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.pause",
+      "Name": "Pause",
+      "Icon": "imgs/actions/pause",
+      "Tooltip": "一時停止。音源によって未対応の場合があります。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/pause"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.play-pause",
+      "Name": "Play / Pause",
+      "Icon": "imgs/actions/play-pause",
+      "Tooltip": "現在の再生状態に応じて再生/一時停止を切り替えます。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/play-pause"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.previous-track",
+      "Name": "Previous Track",
+      "Icon": "imgs/actions/previous-track",
+      "Tooltip": "前の曲。音源によって未対応の場合があります。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/previous-track"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.next-track",
+      "Name": "Next Track",
+      "Icon": "imgs/actions/next-track",
+      "Tooltip": "次の曲。音源によって未対応の場合があります。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/next-track"
+        }
+      ]
+    },
+    {
       "UUID": "com.frogmagical.heosm1.nowplaying",
-      "Name": "M1 Now Playing",
-      "Icon": "imgs/icon",
-      "Tooltip": "曲名・アーティスト・アルバムアート。押下で再生/一時停止、回転で曲送り/戻し",
+      "Name": "Now Playing",
+      "Icon": "imgs/actions/nowplaying",
+      "Tooltip": "曲名・アーティスト・アルバム・アートを表示。回転/押下/タッチでは操作しません。",
       "Controllers": [
         "Keypad",
         "Encoder"
@@ -81,14 +259,233 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/icon"
+          "Image": "imgs/actions/nowplaying"
         }
       ],
       "Encoder": {
         "layout": "layouts/nowplaying.json",
         "TriggerDescription": {
-          "Rotate": "選択した操作 / 曲送り・戻し",
-          "Push": "実行"
+          "Rotate": "表示専用",
+          "Push": "表示専用",
+          "Touch": "表示専用"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.current-input",
+      "Name": "Current Input",
+      "Icon": "imgs/actions/current-input",
+      "Tooltip": "現在の入力を表示。回転/押下/タッチでは操作しません。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/current-input"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "表示専用",
+          "Push": "表示専用",
+          "Touch": "表示専用"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.volume-limit",
+      "Name": "Volume Limit",
+      "Icon": "imgs/actions/volume-limit",
+      "Tooltip": "本体Volume Limitを読み取り表示。変更や通常音量の制限はしません。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/volume-limit"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "表示専用",
+          "Push": "表示専用",
+          "Touch": "表示専用"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.bass",
+      "Name": "Bass",
+      "Icon": "imgs/actions/bass",
+      "Tooltip": "キーで指定値、ダイヤル回転でBassを増減。本体へ保存。書込は実機未検証。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/bass"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "増減 / 順送り",
+          "Push": "操作なし"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.treble",
+      "Name": "Treble",
+      "Icon": "imgs/actions/treble",
+      "Tooltip": "キーで指定値、ダイヤル回転でTrebleを増減。本体へ保存。書込は実機未検証。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/treble"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "増減 / 順送り",
+          "Push": "操作なし"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.direct",
+      "Name": "Direct",
+      "Icon": "imgs/actions/direct",
+      "Tooltip": "キーでDirect切替。本体へ保存。書込は実機未検証。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/direct"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.bass-boost",
+      "Name": "Bass Boost",
+      "Icon": "imgs/actions/bass-boost",
+      "Tooltip": "キーでBass Boost切替。本体へ保存。書込は実機未検証。",
+      "Controllers": [
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/bass-boost"
+        }
+      ]
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.sound-mode",
+      "Name": "Sound Mode",
+      "Icon": "imgs/actions/sound-mode",
+      "Tooltip": "実機が列挙したモードだけを選択。回転で順送り/逆送り、キーで指定値。書込は実機未検証。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/sound-mode"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "増減 / 順送り",
+          "Push": "操作なし"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.digital-filter",
+      "Name": "Digital Filter",
+      "Icon": "imgs/actions/digital-filter",
+      "Tooltip": "実機が列挙したフィルターだけを選択。回転で順送り/逆送り、キーで指定値。書込は実機未検証。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/digital-filter"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "増減 / 順送り",
+          "Push": "操作なし"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.volume",
+      "Name": "M1 Volume / Mute (Legacy)",
+      "Icon": "imgs/actions/volume",
+      "Tooltip": "配置済みアクション用。新規配置にはVolumeまたはMuteを使用してください。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/volume"
+        }
+      ],
+      "VisibleInActionsList": false,
+      "Encoder": {
+        "layout": "layouts/volume.json",
+        "TriggerDescription": {
+          "Rotate": "音量増減",
+          "Push": "ミュート切替"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.control",
+      "Name": "M1 Control (Legacy)",
+      "Icon": "imgs/actions/control",
+      "Tooltip": "配置済みの汎用操作を維持します。新規配置には個別アクションを使用してください。",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/control"
+        }
+      ],
+      "VisibleInActionsList": false,
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "増減 / 順送り",
+          "Push": "操作なし"
         }
       }
     }

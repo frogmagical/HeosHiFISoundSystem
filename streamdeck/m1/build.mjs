@@ -8,6 +8,8 @@ process.chdir(root);
 const metadata = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const locked = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
 const manifest = JSON.parse(fs.readFileSync('plugin/manifest.json', 'utf8'));
+const definitions = JSON.parse(fs.readFileSync('actions.json', 'utf8'));
+if (manifest.Actions.length !== definitions.length || definitions.some(d => !manifest.Actions.some(a => a.UUID === `com.frogmagical.heosm1.${d.id}` && a.Icon === `imgs/actions/${d.id}` && JSON.stringify(a.Controllers) === JSON.stringify(d.controllers)))) throw new Error('Action catalogue and manifest must agree');
 if (locked.version !== metadata.version || locked.packages[''].version !== metadata.version || manifest.Version !== `${metadata.version}.0`) {
   throw new Error('package.json, lockfile and manifest versions must agree');
 }
@@ -26,11 +28,23 @@ await build({ entryPoints: ['src/core.ts'], outfile: 'dist/core.mjs', bundle: tr
 await build({ entryPoints: ['src/device-settings.ts'], outfile: 'dist/device-settings.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24' });
 function crc32(data) { let n = 0xffffffff; for (const byte of data) { n ^= byte; for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0); } return (n ^ 0xffffffff) >>> 0; }
 function chunk(type, data) { const body = Buffer.concat([Buffer.from(type), data]), header = Buffer.alloc(4), crc = Buffer.alloc(4); header.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(body)); return Buffer.concat([header, body, crc]); }
-function icon(size) {
+const font = {
+  A:'01110/10001/10001/11111/10001/10001/10001', B:'11110/10001/10001/11110/10001/10001/11110', C:'01111/10000/10000/10000/10000/10000/01111', D:'11110/10001/10001/10001/10001/10001/11110',
+  E:'11111/10000/10000/11110/10000/10000/11111', F:'11111/10000/10000/11110/10000/10000/10000', H:'10001/10001/10001/11111/10001/10001/10001', I:'11111/00100/00100/00100/00100/00100/11111',
+  L:'10000/10000/10000/10000/10000/10000/11111', M:'10001/11011/10101/10101/10001/10001/10001', N:'10001/11001/11001/10101/10011/10011/10001', O:'01110/10001/10001/10001/10001/10001/01110',
+  P:'11110/10001/10001/11110/10000/10000/10000', Q:'01110/10001/10001/10001/10101/10010/01101', R:'11110/10001/10001/11110/10100/10010/10001', S:'01111/10000/10000/01110/00001/00001/11110',
+  T:'11111/00100/00100/00100/00100/00100/00100', U:'10001/10001/10001/10001/10001/10001/01110', V:'10001/10001/10001/10001/10001/01010/00100', X:'10001/10001/01010/00100/01010/10001/10001',
+  Y:'10001/10001/01010/00100/00100/00100/00100', '+':'00000/00100/00100/11111/00100/00100/00000', '-':'00000/00000/00000/11111/00000/00000/00000', '/':'00001/00010/00010/00100/01000/01000/10000'
+};
+function icon(size, label = '') {
   const rows = Buffer.alloc((size * 4 + 1) * size);
+  const scale = Math.max(1, Math.floor((size - 12) / Math.max(label.length * 6 - 1, 7)));
+  const left = Math.floor((size - (label.length * 6 - 1) * scale) / 2), top = Math.floor((size - 7 * scale) / 2);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const r = Math.hypot(x / size - 0.5, y / size - 0.5);
-    const lit = (r > 0.29 && r < 0.34) || (Math.abs(x / size - 0.5) < 0.035 && y / size > 0.16 && y / size < 0.45);
+    const col = Math.floor((x - left) / scale), row = Math.floor((y - top) / scale);
+    const glyph = font[label[Math.floor(col / 6)]]?.split('/');
+    const lit = label ? row >= 0 && row < 7 && col >= 0 && col % 6 < 5 && glyph?.[row]?.[col % 6] === '1' : (r > 0.29 && r < 0.34) || (Math.abs(x / size - 0.5) < 0.035 && y / size > 0.16 && y / size < 0.45);
     const i = y * (size * 4 + 1) + 1 + x * 4;
     rows[i] = lit ? 110 : 18; rows[i + 1] = lit ? 205 : 18; rows[i + 2] = lit ? 255 : 18; rows[i + 3] = 255;
   }
@@ -40,6 +54,15 @@ function icon(size) {
 fs.mkdirSync(`${out}/imgs`, { recursive: true });
 fs.writeFileSync(`${out}/imgs/icon.png`, icon(72));
 fs.writeFileSync(`${out}/imgs/icon@2x.png`, icon(144));
+fs.mkdirSync(`${out}/imgs/actions`, { recursive: true });
+const expectedIcons = new Set(definitions.flatMap(d => [`${d.id}.png`, `${d.id}@2x.png`]));
+for (const file of fs.readdirSync(`${out}/imgs/actions`)) {
+  if (file.endsWith('.png') && !expectedIcons.has(file)) fs.unlinkSync(`${out}/imgs/actions/${file}`);
+}
+for (const definition of definitions) {
+  fs.writeFileSync(`${out}/imgs/actions/${definition.id}.png`, icon(72, definition.glyph));
+  fs.writeFileSync(`${out}/imgs/actions/${definition.id}@2x.png`, icon(144, definition.glyph));
+}
 let notices = 'Bundled third-party runtime licenses\n';
 for (const name of ['@elgato/streamdeck', '@elgato/utils', '@streamdeck/core', 'ws', 'xmlchars']) {
   const filename = `node_modules/${name}/LICENSE`;

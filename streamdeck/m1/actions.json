@@ -1,0 +1,286 @@
+[
+  {
+    "id": "volume-dial",
+    "name": "Volume",
+    "family": "volume",
+    "controllers": [
+      "Encoder"
+    ],
+    "glyph": "VOL",
+    "step": true,
+    "help": "回転で音量増減、押して離すとミュート。"
+  },
+  {
+    "id": "mute",
+    "name": "Mute",
+    "operation": "mute",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "M",
+    "help": "キーでミュートON/OFF。"
+  },
+  {
+    "id": "volume-up",
+    "name": "Volume Up",
+    "operation": "volume_up",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "V+",
+    "step": true,
+    "help": "キーで音量を上げます。"
+  },
+  {
+    "id": "volume-down",
+    "name": "Volume Down",
+    "operation": "volume_down",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "V-",
+    "step": true,
+    "help": "キーで音量を下げます。"
+  },
+  {
+    "id": "optical",
+    "name": "Optical",
+    "operation": "input",
+    "input": "inputs/optical_in_1",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "OPT",
+    "help": "光デジタル入力へ切り替えます。"
+  },
+  {
+    "id": "hdmi",
+    "name": "HDMI",
+    "operation": "input",
+    "input": "inputs/tv",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "HDMI",
+    "help": "HDMI入力へ切り替えます。"
+  },
+  {
+    "id": "analog",
+    "name": "Analog",
+    "operation": "input",
+    "input": "inputs/line_in_1",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "ANA",
+    "help": "アナログ入力へ切り替えます。"
+  },
+  {
+    "id": "heos-queue",
+    "name": "HEOS Queue",
+    "operation": "heos",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "Q",
+    "help": "既存HEOSキューを再開。Spotify Connect等の直前セッションへの復帰ではありません。"
+  },
+  {
+    "id": "input-selector",
+    "name": "Input Selector",
+    "operation": "input_cycle",
+    "controllers": [
+      "Encoder"
+    ],
+    "glyph": "IN",
+    "help": "回転で実機が列挙した入力を順送り/逆送り。押下には操作を割り当てません。"
+  },
+  {
+    "id": "play",
+    "name": "Play",
+    "operation": "play",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "PLAY",
+    "help": "再生。音源によって未対応の場合があります。"
+  },
+  {
+    "id": "pause",
+    "name": "Pause",
+    "operation": "pause",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "PAUS",
+    "help": "一時停止。音源によって未対応の場合があります。"
+  },
+  {
+    "id": "play-pause",
+    "name": "Play / Pause",
+    "operation": "play_pause",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "P/P",
+    "help": "現在の再生状態に応じて再生/一時停止を切り替えます。"
+  },
+  {
+    "id": "previous-track",
+    "name": "Previous Track",
+    "operation": "previous",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "PREV",
+    "help": "前の曲。音源によって未対応の場合があります。"
+  },
+  {
+    "id": "next-track",
+    "name": "Next Track",
+    "operation": "next",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "NEXT",
+    "help": "次の曲。音源によって未対応の場合があります。"
+  },
+  {
+    "id": "nowplaying",
+    "name": "Now Playing",
+    "family": "nowplaying",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "NP",
+    "readOnly": true,
+    "help": "曲名・アーティスト・アルバム・アートを表示。回転/押下/タッチでは操作しません。"
+  },
+  {
+    "id": "current-input",
+    "name": "Current Input",
+    "operation": "current_input",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "SRC",
+    "readOnly": true,
+    "help": "現在の入力を表示。回転/押下/タッチでは操作しません。"
+  },
+  {
+    "id": "volume-limit",
+    "name": "Volume Limit",
+    "operation": "volumeLimit",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "LIM",
+    "readOnly": true,
+    "deviceSettings": true,
+    "help": "本体Volume Limitを読み取り表示。変更や通常音量の制限はしません。"
+  },
+  {
+    "id": "bass",
+    "name": "Bass",
+    "operation": "bass",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "BASS",
+    "step": true,
+    "value": true,
+    "deviceSettings": true,
+    "help": "キーで指定値、ダイヤル回転でBassを増減。本体へ保存。書込は実機未検証。"
+  },
+  {
+    "id": "treble",
+    "name": "Treble",
+    "operation": "treble",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "TREB",
+    "step": true,
+    "value": true,
+    "deviceSettings": true,
+    "help": "キーで指定値、ダイヤル回転でTrebleを増減。本体へ保存。書込は実機未検証。"
+  },
+  {
+    "id": "direct",
+    "name": "Direct",
+    "operation": "direct",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "DIR",
+    "deviceSettings": true,
+    "help": "キーでDirect切替。本体へ保存。書込は実機未検証。"
+  },
+  {
+    "id": "bass-boost",
+    "name": "Bass Boost",
+    "operation": "bassBoost",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "BST",
+    "deviceSettings": true,
+    "help": "キーでBass Boost切替。本体へ保存。書込は実機未検証。"
+  },
+  {
+    "id": "sound-mode",
+    "name": "Sound Mode",
+    "operation": "soundMode",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "SND",
+    "mode": true,
+    "deviceSettings": true,
+    "help": "実機が列挙したモードだけを選択。回転で順送り/逆送り、キーで指定値。書込は実機未検証。"
+  },
+  {
+    "id": "digital-filter",
+    "name": "Digital Filter",
+    "operation": "digitalFilter",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "FLT",
+    "mode": true,
+    "deviceSettings": true,
+    "help": "実機が列挙したフィルターだけを選択。回転で順送り/逆送り、キーで指定値。書込は実機未検証。"
+  },
+  {
+    "id": "volume",
+    "name": "M1 Volume / Mute (Legacy)",
+    "family": "volume",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "V/M",
+    "step": true,
+    "legacy": true,
+    "help": "配置済みアクション用。新規配置にはVolumeまたはMuteを使用してください。"
+  },
+  {
+    "id": "control",
+    "name": "M1 Control (Legacy)",
+    "family": "control",
+    "controllers": [
+      "Keypad",
+      "Encoder"
+    ],
+    "glyph": "CTL",
+    "legacy": true,
+    "help": "配置済みの汎用操作を維持します。新規配置には個別アクションを使用してください。"
+  }
+]

@@ -18,7 +18,7 @@ test('official SDK registration, unknown display, dial events and persisted sett
   t.after(async () => { for (const c of clients) c.kill('SIGKILL'); for (const s of host.clients) s.terminate(); await new Promise(resolve => host.close(resolve)); });
   async function start(extraArguments = []) {
     const info = { application: { language: 'ja', platform: 'windows', platformVersion: '10', version: '8.0.0.24582' },
-      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.3.0.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
+      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.3.1.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
     const messages = []; let socket, errors = '';
     const connected = new Promise(resolve => host.once('connection', s => {
       socket = s;
@@ -51,6 +51,20 @@ test('official SDK registration, unknown display, dial events and persisted sett
   await until(() => first.messages.some(m => m.event === 'showAlert' && m.context === 'synthetic-control'));
   first.send('willAppear', { settings: {}, coordinates: { column: 2, row: 0 }, controller: 'Encoder', isInMultiAction: false }, 'com.frogmagical.heosm1.nowplaying', 'synthetic-media');
   await until(() => first.messages.some(m => m.event === 'setFeedback' && m.context === 'synthetic-media' && m.payload.title === '--'));
+  const displays = ['nowplaying', 'current-input', 'volume-limit'];
+  for (const id of displays) {
+    const selectedAction = `com.frogmagical.heosm1.${id}`, selectedContext = `display-${id}`;
+    first.send('willAppear', { settings: {}, controller: 'Encoder', coordinates: { column: 0, row: 0 }, isInMultiAction: false }, selectedAction, selectedContext);
+    await until(() => first.messages.some(m => m.event === 'setFeedback' && m.context === selectedContext));
+    for (const event of ['keyUp', 'dialUp', 'touchTap', 'dialRotate']) first.send(event, { settings: { operation: 'play' }, ticks: 1 }, selectedAction, selectedContext);
+  }
+  first.send('willAppear', { settings: { operation: 'mute', input: 'inputs/tv' }, controller: 'Keypad', coordinates: { column: 0, row: 0 }, isInMultiAction: false }, 'com.frogmagical.heosm1.optical', 'fixed-optical');
+  first.send('sendToPlugin', { kind: 'load' }, 'com.frogmagical.heosm1.optical', 'fixed-optical');
+  await until(() => first.messages.some(m => m.event === 'sendToPropertyInspector' && m.payload.definition?.id === 'optical'));
+  const fixed = first.messages.find(m => m.event === 'sendToPropertyInspector' && m.payload.definition?.id === 'optical').payload;
+  assert.equal(fixed.actionSettings.operation, 'input');
+  assert.equal(fixed.actionSettings.input, 'inputs/optical_in_1');
+  assert.ok(!first.messages.some(m => m.event === 'showAlert' && m.context.startsWith('display-')));
   await until(() => saved.schemaVersion === 2 && !Object.hasOwn(saved, 'maximumVolume'));
   assert.equal(saved.writesEnabled, false);
   first.send('dialRotate', { ticks: 200, pressed: false }); first.send('dialUp', { pressed: false });
@@ -72,4 +86,19 @@ test('official SDK registration, unknown display, dial events and persisted sett
   assert.ok(log.includes('HEOS unhandled_rejection'));
   assert.ok(log.includes('SYNTHETIC-PRIVATE-ERROR')); // Local logs retain the requested error detail.
   assert.ok(log.includes('Error:'));
+});
+
+test('the action list publishes the requested functions and controller types while retaining legacy UUIDs', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'plugin/manifest.json'), 'utf8'));
+  const visible = manifest.Actions.filter(action => action.VisibleInActionsList !== false);
+  const expected = {
+    'Volume':'Encoder','Mute':'Keypad','Volume Up':'Keypad','Volume Down':'Keypad',
+    'Optical':'Keypad','HDMI':'Keypad','Analog':'Keypad','HEOS Queue':'Keypad','Input Selector':'Encoder',
+    'Play':'Keypad','Pause':'Keypad','Play / Pause':'Keypad','Previous Track':'Keypad','Next Track':'Keypad',
+    'Now Playing':'Keypad,Encoder','Current Input':'Keypad,Encoder','Volume Limit':'Keypad,Encoder',
+    'Bass':'Keypad,Encoder','Treble':'Keypad,Encoder','Direct':'Keypad','Bass Boost':'Keypad','Sound Mode':'Keypad,Encoder','Digital Filter':'Keypad,Encoder'
+  };
+  assert.deepEqual(Object.fromEntries(visible.map(action => [action.Name, action.Controllers.join(',')])), expected);
+  assert.equal(new Set(visible.map(action => action.Icon)).size, 23);
+  for (const id of ['volume','control','nowplaying']) assert.ok(manifest.Actions.some(action => action.UUID === `com.frogmagical.heosm1.${id}`));
 });

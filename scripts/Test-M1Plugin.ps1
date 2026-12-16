@@ -46,6 +46,10 @@ try {
     $prefix = 'com.frogmagical.heosm1.sdPlugin/'
     $expected = @('manifest.json','package.json','THIRD_PARTY_NOTICES.txt','bin/plugin.js',
         'imgs/icon.png','imgs/icon@2x.png','layouts/volume.json','layouts/control.json','layouts/nowplaying.json','ui/index.html','ui/inspector.js')
+    $sourceManifest = Get-Content (Join-Path $pluginRoot 'plugin/manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($icon in @($sourceManifest.Actions.Icon | Sort-Object -Unique)) {
+        $expected += ($icon + '.png'), ($icon + '@2x.png')
+    }
     $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
     try {
         $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })

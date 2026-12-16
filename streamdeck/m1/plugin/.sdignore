@@ -8,6 +8,8 @@
 !imgs/
 !imgs/icon.png
 !imgs/icon@2x.png
+!imgs/actions/
+!imgs/actions/*.png
 !layouts/
 !layouts/volume.json
 !layouts/control.json
