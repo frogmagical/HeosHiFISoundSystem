@@ -2,6 +2,8 @@
 
 ## 0.3.6 — 2026-12-16
 
+- Spotify Connectキーの標準アイコンをSpotifyマーク（白単色）に変更。
+- 表示のちらつきを修正: 60秒ごとの定期再取得や曲変更時の再取得中に全キー/ダイヤルが一瞬「不明」表示になっていた。接続中の再取得の間は直前の確定状態を表示し続ける（操作の可否判定は従来どおり最新状態で行う）。
 - 新アクション「Spotify Connect」（キー、実機で動作確認済み）: Spotify Web API（Transfer Playback）で再生先を選択済みのデバイス（M1）へ切り替えて再生する。HEOS CLIではSpotify Connectを再開できないことを実機読取で確認したため（Optical切替後はHEOSキュー・履歴が空）。
 - 認証はAuthorization Code + PKCE（Client Secret不要）。コールバックは127.0.0.1:47863のみで受信。Client IDとリフレッシュトークンはStream Deckのグローバル設定へ保存し、PIへは送らない。「操作を有効化」がオフの場合は実行しない。
 - Spotify Connect再生中（HEOS sid=4）はHEOS Queueを点灯させず、Spotify Connectキーを点灯する（sid値はHEOS CLI仕様に基づく）。

@@ -3,7 +3,7 @@ import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Co
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
 import { SpotifyClient, readSpotify, type SpotifyStore } from './spotify.js';
-import { GREY, WHITE, glyph, inputGlyph, speakerBody, svgDocument, waveBody } from './icons.js';
+import { GREY, WHITE, glyph, inputGlyph, speakerBody, spotifyBody, svgDocument, waveBody } from './icons.js';
 type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string; customIcon?: boolean };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
 let config: Config = { ...defaults }, controller: M1Controller | undefined;
@@ -71,7 +71,7 @@ function configure(value: unknown) {
       const active = new M1Controller(config); controller = active;
       active.on('diagnostic', entry => { if (['connection', 'backoff'].includes(entry.event)) streamDeck.logger.info('HEOS', entry); else streamDeck.logger.warn('HEOS', entry); });
       active.on('state', () => {
-        if (!known()) levelTargets.clear();
+        if (!shown()) levelTargets.clear();
         if (deviceGeneration >= 0 && deviceGeneration !== active.snapshot().generation) { deviceClient = undefined; deviceSettings = undefined; deviceGeneration = -1; }
         void renderAll(); void loadInputs(); maybeReadDeviceSettings();
       });
@@ -82,8 +82,18 @@ function configure(value: unknown) {
   return configuration;
 }
 function known() { const state = controller?.snapshot(); return state?.connection === 'ready' && !state.stale ? state : undefined; }
+// Display only: while the session stays connected, a routine re-read (60 s poll, now-playing change) marks the state
+// stale for a few ms. Keep showing the last confirmed snapshot meanwhile so keys and dials do not flash "unknown".
+// Commands keep using known().
+let lastShown: ReturnType<typeof known>;
+function shown() {
+  const state = controller?.snapshot();
+  if (state?.connection === 'ready' && !state.stale) lastShown = state;
+  else if (state?.connection !== 'ready' || state.generation !== lastShown?.generation) lastShown = undefined;
+  return lastShown;
+}
 function sourceLabel() {
-  const state = known(); if (!state) return '--';
+  const state = shown(); if (!state) return '--';
   const media = (state.amplifier.media || {}) as Record<string, unknown>, id = String(media.mid || '');
   const labels: Record<string, string> = { 'inputs/tv': 'HDMI', 'inputs/optical_in_1': '光デジタル', 'inputs/line_in_1': 'アナログ' };
   if (labels[id]) return labels[id];
@@ -218,7 +228,7 @@ class M1Action extends SingletonAction<Settings> {
         return { body: glyph(id, tone(!!state && media.mid === this.definition.input)), title: { optical: 'OPTICAL', hdmi: 'HDMI', analog: 'ANALOG' }[id] };
       // Lit only for an actual HEOS queue item (qid present, not a physical input).
       case 'heos-queue': return { body: glyph('queue', tone(!!state && !['1027', SPOTIFY_SID].includes(String(media.sid)) && /^\d+$/.test(String(media.qid ?? '')))), title: 'HEOS' };
-      case 'spotify-connect': return { body: glyph('connect', tone(!!state && String(media.sid) === SPOTIFY_SID)), title: 'SPOTIFY' };
+      case 'spotify-connect': return { body: spotifyBody(tone(!!state && String(media.sid) === SPOTIFY_SID)), title: 'SPOTIFY' };
       case 'current-input': return state ? { body: glyph(inputGlyph(String(media.mid || ''))), title: sourceLabel() } : { body: glyph('input', GREY), title: '--' };
       case 'volume-limit': { const ok = !!state && typeof deviceSettings?.volumeLimit === 'number'; return { body: glyph('gauge', tone(ok)), title: `LIMIT ${ok ? deviceSettings!.volumeLimit : '--'}` }; }
       case 'bass': case 'treble': { const ok = !!state && typeof value === 'number'; return { body: waveBody(id, ok), title: ok ? display : '--' }; }
@@ -242,7 +252,7 @@ class M1Action extends SingletonAction<Settings> {
     this.rendering = this.rendering.then(async () => {
       this.pending = false;
       for (const instance of this.actions) {
-        const settings = this.effective(this.settings.get(instance.id)), state = known(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
+        const settings = this.effective(this.settings.get(instance.id)), state = shown(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
         const operation = settings.operation || 'play_pause', volume = feedback(state, config, controller?.provisionalVolume());
         const play = state?.amplifier.playState === 'play' ? '再生中' : state?.amplifier.playState === 'pause' ? '一時停止' : state?.amplifier.playState === 'stop' ? '停止' : '--';
         const title = String(media.song || media.station || sourceLabel()), artist = String(media.artist || ''), album = String(media.album || '');
@@ -262,7 +272,7 @@ class M1Action extends SingletonAction<Settings> {
         try {
           if (this.family === 'nowplaying') {
             const image = state ? await cover(String(media.image_url || ''), JSON.stringify([title, artist, album, media.mid])) : undefined;
-            if (state && (known()?.generation !== state.generation || JSON.stringify(known()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
+            if (state && (shown()?.generation !== state.generation || JSON.stringify(shown()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
             if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.svg`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
             else if (instance.isKey()) await this.key(instance, settings, image || icon(glyph('note', state ? WHITE : GREY)), image ? '' : state ? title : '--');
           } else if (instance.isDial() && this.family === 'volume') {
@@ -309,7 +319,7 @@ class M1Action extends SingletonAction<Settings> {
     if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onKeyUp(ev: KeyUpEvent<Settings>) { if (this.definition.readOnly) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onTouchTap(ev: TouchTapEvent<Settings>) { if (!this.definition.legacy) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
-  private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, connected: !!known(), spotify: { clientId: spotify.state.clientId, loggedIn: !!spotify.state.refreshToken, device: spotify.state.device }, saved }); }
+  private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, connected: !!shown(), spotify: { clientId: spotify.state.clientId, loggedIn: !!spotify.state.refreshToken, device: spotify.state.device }, saved }); }
   override async onPropertyInspectorDidAppear(ev: PropertyInspectorDidAppearEvent) { await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial()); }
   override async onSendToPlugin(ev: SendToPluginEvent<import('@elgato/utils').JsonValue, Settings>) {
     const message = ev.payload as { kind?: string; config?: unknown; actionSettings?: Settings; localAddress?: string; clientId?: string; device?: string } | null;
