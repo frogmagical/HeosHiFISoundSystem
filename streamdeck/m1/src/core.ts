@@ -87,7 +87,7 @@ export class M1Controller extends EventEmitter {
     super();
     this.config = Object.freeze(normalize(config));
     // Minimum spacing between volume writes. Ticks are aggregated into one target, not dropped.
-    this.intervalMs = Math.max(50, options.intervalMs || 50);
+    this.intervalMs = Math.max(10, options.intervalMs || 15);
     this.observer = new Observer({
       ...options, serial: this.config.serial, model: 'Marantz MODEL M1',
       record: (type, data) => {
@@ -213,7 +213,7 @@ export class M1Controller extends EventEmitter {
   }
   private schedule() {
     if (this.busy || this.timer || this.desired === null || this.disposed) return;
-    this.timer = setTimeout(() => { this.timer = undefined; void this.sendVolume(); }, Math.max(40, this.intervalMs - (Date.now() - this.lastSend)));
+    this.timer = setTimeout(() => { this.timer = undefined; void this.sendVolume(); }, Math.max(0, this.intervalMs - (Date.now() - this.lastSend)));
   }
   async toggleMute(): Promise<boolean> {
     if (this.busy || this.disposed) return false;

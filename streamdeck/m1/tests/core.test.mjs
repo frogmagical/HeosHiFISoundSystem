@@ -116,7 +116,7 @@ test('dial ticks become ticks x step of volume, coalesced into few writes', asyn
   c.rotate(-3); await until(() => f.device.volume === 22 && c.provisionalVolume() === null);
   for (let i = 0; i < 500; i++) c.rotate(100);
   await until(() => f.device.volume === 100 && c.provisionalVolume() === null);
-  assert.ok(f.writes.slice(3).every((w, i, all) => i === 0 || w.at - all[i - 1].at >= 45));
+  assert.ok(f.writes.slice(3).every((w, i, all) => i === 0 || w.at - all[i - 1].at >= 10));
   assert.ok(f.writes.map(w => Number(new URLSearchParams(w.uri.split('?')[1]).get('level'))).every((level, i, all) => i === 0 || level - all[i - 1] <= 10));
   assert.equal(c.rotate(1, 6), false);
 });
