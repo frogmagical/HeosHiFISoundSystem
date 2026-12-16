@@ -180,6 +180,34 @@ test('success acknowledgement alone never becomes a predicted volume', async t =
   await until(() => f.writes.length === 1); await sleep(100);
   assert.equal(c.snapshot().amplifier.volume, 10);
 });
+
+test('a volume notification during post-write confirmation preserves the connection and observed value', async t => {
+  let confirming = false;
+  const f = await fixture(t, ({ socket, name, p, response, event, device }) => {
+    if (name === 'player/set_volume') {
+      device.volume = Number(p.get('level'));
+      confirming = true;
+      response(socket, name, `pid=${device.pid}&level=${device.volume}`);
+      return true;
+    }
+    if (name === 'player/get_volume' && confirming) {
+      confirming = false;
+      event(socket, 'player_volume_changed', `level=${device.volume}&mute=${device.mute}`);
+      response(socket, name, `pid=${device.pid}&level=10`);
+      return true;
+    }
+  });
+  const c = await controller(t, f);
+  const states = [];
+  c.on('state', state => states.push(state));
+  c.rotate(1);
+  await until(() => f.writes.length === 1);
+  await sleep(250);
+  assert.equal(c.snapshot().generation, 1);
+  assert.equal(c.snapshot().amplifier.volume, 11);
+  assert.ok(states.every(state => state.connection === 'ready' && !state.stale));
+  assert.equal(f.writes.length, 1);
+});
 test('saved settings survive a controller restart with no implicit writes', async t => {
   const f = await fixture(t), c = await controller(t, f);
   const saved = JSON.parse(JSON.stringify(c.config)); await c.stop();

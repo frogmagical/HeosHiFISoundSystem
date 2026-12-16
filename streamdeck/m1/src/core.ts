@@ -112,14 +112,19 @@ export class M1Controller extends EventEmitter {
     }
     ticket.consumed = true;
   }
-  private async read(field: 'volume' | 'mute', ticket: Ticket) {
+  private async read(field: 'volume' | 'mute', ticket: Ticket, confirming = false) {
     if (ticket.epoch !== this.intentEpoch || this.observer.session !== ticket.session || this.observer.state.generation !== ticket.generation) throw new Error('操作要求の失効または接続変更');
     const revision = this.observer.eventRevision;
     const response = await ticket.session.command(`player/get_${field}?pid=${ticket.pid}`);
     this.ready();
     if (ticket.epoch !== this.intentEpoch || this.observer.state.generation !== ticket.generation || this.observer.session !== ticket.session) throw new Error('操作要求の失効または接続変更');
     // An external event crossing the read is retained; never overwrite it with a potentially older reply.
-    if (this.observer.eventRevision !== revision) throw new Error('外部操作と競合、操作を破棄');
+    if (this.observer.eventRevision !== revision) {
+      // A notification can be the result of our acknowledged write. Keep the
+      // device observation and discard the possibly older reply, without reconnecting.
+      if (confirming) return;
+      throw new Error('外部操作と競合、操作を破棄');
+    }
     const p = parameters(response.heos.message);
     const value = field === 'volume' ? Number(p.level) : p.state;
     if (field === 'volume' ? !/^\d+$/.test(p.level || '') || Number(value) > 100 : !['on', 'off'].includes(String(value))) throw new Error('不正な状態応答');
@@ -172,7 +177,7 @@ export class M1Controller extends EventEmitter {
       this.lastSend = Date.now();
       await session.command(uri);
       this.ticket = null;
-      await this.read(kind, ticket);
+      await this.read(kind, ticket, true);
       return true;
     } catch {
       this.pending = 0;

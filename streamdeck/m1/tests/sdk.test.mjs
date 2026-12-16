@@ -17,7 +17,7 @@ test('official SDK registration, unknown display, dial events and persisted sett
   t.after(async () => { for (const c of clients) c.kill('SIGKILL'); for (const s of host.clients) s.terminate(); await new Promise(resolve => host.close(resolve)); });
   async function start() {
     const info = { application: { language: 'ja', platform: 'windows', platformVersion: '10', version: '8.0.0.24582' },
-      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.2.0.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
+      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.2.1.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
     const messages = []; let socket, errors = '';
     const connected = new Promise(resolve => host.once('connection', s => {
       socket = s;
