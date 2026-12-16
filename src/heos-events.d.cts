@@ -10,6 +10,7 @@ export interface SessionOptions { host: string; port?: number; timeoutMs?: numbe
 export class Session extends EventEmitter {
   constructor(options: SessionOptions);
   closed: boolean;
+  host: string;
   connect(): Promise<void>;
   command(uri: string): Promise<Response>;
   permits(uri: string): boolean;
@@ -26,6 +27,7 @@ export interface ObserverOptions {
 export class Observer extends EventEmitter {
   constructor(options: ObserverOptions);
   state: State; session: Session | null; pid: string | null; eventRevision: number;
+  dirty: boolean;
   snapshot(): State;
   publish(): void;
   setField(field: string, value: unknown, source: string): void;

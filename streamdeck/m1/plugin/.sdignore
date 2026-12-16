@@ -10,6 +10,8 @@
 !imgs/icon@2x.png
 !layouts/
 !layouts/volume.json
+!layouts/control.json
+!layouts/nowplaying.json
 !ui/
 !ui/index.html
 !ui/inspector.js

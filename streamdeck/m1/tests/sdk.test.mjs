@@ -18,7 +18,7 @@ test('official SDK registration, unknown display, dial events and persisted sett
   t.after(async () => { for (const c of clients) c.kill('SIGKILL'); for (const s of host.clients) s.terminate(); await new Promise(resolve => host.close(resolve)); });
   async function start(extraArguments = []) {
     const info = { application: { language: 'ja', platform: 'windows', platformVersion: '10', version: '8.0.0.24582' },
-      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.2.2.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
+      plugin: { uuid: 'com.frogmagical.heosm1', version: '0.3.0.0' }, devices: [{ id: device, name: 'Synthetic Deck', type: 5, size: { columns: 4, rows: 2 } }] };
     const messages = []; let socket, errors = '';
     const connected = new Promise(resolve => host.once('connection', s => {
       socket = s;
@@ -34,7 +34,7 @@ test('official SDK registration, unknown display, dial events and persisted sett
     clients.push(child); child.stderr.on('data', chunk => errors += chunk);
     await Promise.race([connected, new Promise((_, reject) => child.once('exit', () => reject(new Error(errors || 'SDK process exited'))))]);
     await until(() => messages.some(m => m.event === 'getGlobalSettings'));
-    const send = (event, payload = {}) => socket.send(JSON.stringify({ event, action, context, device, payload }));
+    const send = (event, payload = {}, selectedAction = action, selectedContext = context) => socket.send(JSON.stringify({ event, action: selectedAction, context: selectedContext, device, payload }));
     send('willAppear', { settings: {}, coordinates: { column: 0, row: 0 }, controller: 'Encoder', isInMultiAction: false });
     await until(() => messages.some(m => m.event === 'setFeedback' && m.payload.value === '--'));
     send('propertyInspectorDidAppear');
@@ -45,6 +45,12 @@ test('official SDK registration, unknown display, dial events and persisted sett
   const logPath = path.join(root, 'dist/com.frogmagical.heosm1.sdPlugin/logs/com.frogmagical.heosm1.0.log');
   await until(() => fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes('HEOS M1 diagnostics active'));
   assert.ok(first.messages.some(m => m.event === 'registerPlugin'));
+  first.send('willAppear', { settings: { operation: 'pause' }, coordinates: { column: 1, row: 0 }, controller: 'Keypad', isInMultiAction: false, state: 0 }, 'com.frogmagical.heosm1.control', 'synthetic-control');
+  await until(() => first.messages.some(m => m.event === 'setImage' && m.context === 'synthetic-control'));
+  first.send('keyUp', { settings: { operation: 'pause' }, coordinates: { column: 1, row: 0 }, controller: 'Keypad', isInMultiAction: false, state: 0 }, 'com.frogmagical.heosm1.control', 'synthetic-control');
+  await until(() => first.messages.some(m => m.event === 'showAlert' && m.context === 'synthetic-control'));
+  first.send('willAppear', { settings: {}, coordinates: { column: 2, row: 0 }, controller: 'Encoder', isInMultiAction: false }, 'com.frogmagical.heosm1.nowplaying', 'synthetic-media');
+  await until(() => first.messages.some(m => m.event === 'setFeedback' && m.context === 'synthetic-media' && m.payload.title === '--'));
   await until(() => saved.schemaVersion === 2 && !Object.hasOwn(saved, 'maximumVolume'));
   assert.equal(saved.writesEnabled, false);
   first.send('dialRotate', { ticks: 200, pressed: false }); first.send('dialUp', { pressed: false });
@@ -64,5 +70,6 @@ test('official SDK registration, unknown display, dial events and persisted sett
   assert.equal(exitCode, 1);
   const log = fs.readFileSync(logPath, 'utf8');
   assert.ok(log.includes('HEOS unhandled_rejection'));
-  assert.ok(!log.includes('SYNTHETIC-PRIVATE-ERROR'));
+  assert.ok(log.includes('SYNTHETIC-PRIVATE-ERROR')); // Local logs retain the requested error detail.
+  assert.ok(log.includes('Error:'));
 });

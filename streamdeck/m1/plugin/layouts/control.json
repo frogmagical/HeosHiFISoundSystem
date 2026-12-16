@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "m1-control",
+  "items": [
+    { "key": "title", "type": "text", "rect": [4, 2, 192, 24], "font": { "size": 15 }, "alignment": "center", "value": "M1 Control" },
+    { "key": "value", "type": "text", "rect": [4, 30, 192, 36], "font": { "size": 25 }, "alignment": "center", "value": "--" },
+    { "key": "status", "type": "text", "rect": [4, 73, 192, 23], "font": { "size": 13 }, "alignment": "center", "value": "接続・状態確認中" }
+  ]
+}

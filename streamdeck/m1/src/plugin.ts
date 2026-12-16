@@ -1,105 +1,237 @@
-import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpEvent, type WillAppearEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent } from '@elgato/streamdeck';
-import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config } from './core.js';
-
-let config: Config = { ...defaults };
-let controller: M1Controller | undefined;
+import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent, type DidReceiveSettingsEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent } from '@elgato/streamdeck';
+import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
+import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
+type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string };
+let config: Config = { ...defaults }, controller: M1Controller | undefined;
 let configuration = Promise.resolve();
-
-function logFailure(context: string, error: unknown) {
-  streamDeck.logger.warn(`HEOS ${context}`, { code: failureCode(error) });
+let inputs: Input[] = [], inputGeneration = -1, inputLoading: Promise<void> | undefined;
+let deviceClient: DeviceSettingsClient | undefined, deviceGeneration = -1, deviceSettings: DeviceSettings | undefined;
+let settingBusy = false;
+const stepOf = (s: Settings = {}) => Number.isInteger(s.step) && s.step! >= 1 && s.step! <= 5 ? s.step! : 1;
+const operations: Record<string, string> = {
+  play_pause: '再生 / 一時停止', play: '再生', pause: '一時停止', next: '次の曲', previous: '前の曲',
+  input: '入力切替', input_cycle: '入力を順送り', heos: 'HEOSキュー再開', mute: 'ミュート', volume_up: '音量＋', volume_down: '音量－',
+  bass: 'Bass', treble: 'Treble', direct: 'Direct', bassBoost: 'Bass Boost', soundMode: 'サウンドモード', digitalFilter: 'デジタルフィルター', volumeLimit: '本体Volume Limit（表示）'
+};
+function logFailure(where: string, error: unknown, command?: string) {
+  streamDeck.logger.warn(`HEOS ${where}`, { code: failureCode(error), command, message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
 }
-
+async function loadInputs() {
+  if (!controller || controller.snapshot().connection !== 'ready' || controller.snapshot().stale || inputGeneration === controller.snapshot().generation) return;
+  if (inputLoading) return inputLoading;
+  const active = controller, generation = active.snapshot().generation;
+  inputLoading = (async () => {
+    try { const found = await active.inputs(); if (active === controller && generation === active.snapshot().generation) { inputs = found; inputGeneration = generation; } }
+    catch (error) { logFailure('inputs', error, 'browse/browse'); }
+    finally { inputLoading = undefined; }
+  })();
+  await inputLoading;
+}
+async function settingsClient() {
+  if (!controller) throw new Error('M1未設定');
+  const active = controller, device = active.device();
+  if (!deviceClient || deviceGeneration !== device.generation) {
+    const location = await descriptionLocation(device.host, device.addresses);
+    const client = await new DeviceSettingsClient(new URL(location), device.serial).connect();
+    if (controller !== active || active.device().generation !== device.generation) throw new Error('接続変更');
+    deviceClient = client; deviceGeneration = device.generation;
+  }
+  return deviceClient;
+}
+async function refreshDeviceSettings() {
+  const active = controller, client = await settingsClient(), generation = active!.device().generation;
+  const observed = await client.read();
+  if (active !== controller || generation !== active!.device().generation) throw new Error('接続変更');
+  deviceSettings = observed;
+  for (const message of observed.errors) logFailure('device_settings_read', new Error(message));
+  return observed;
+}
 function configure(value: unknown) {
-  const next = normalize(value);
-  const original = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  const next = normalize(value), original = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const migrating = original.schemaVersion !== 2 || Object.hasOwn(original, 'maximumVolume');
   configuration = configuration.then(async () => {
     if (JSON.stringify(next) === JSON.stringify(config) && controller && !migrating) return;
-    const previous = controller;
-    controller = undefined;
-    await previous?.stop();
-    config = next;
-    if (migrating) {
-      // Persist removal of the old cap, with controls disabled; never send a device setting.
-      await streamDeck.settings.setGlobalSettings(config);
-    }
+    const previous = controller; controller = undefined; await previous?.stop();
+    config = next; inputs = []; inputGeneration = -1; deviceClient = undefined; deviceSettings = undefined; deviceGeneration = -1;
+    if (migrating) await streamDeck.settings.setGlobalSettings(config);
     if (config.serial) {
-      controller = new M1Controller(config);
-      controller.on('diagnostic', entry => {
-        if (['connection', 'backoff'].includes(entry.event)) streamDeck.logger.info('HEOS', entry);
-        else streamDeck.logger.warn('HEOS', entry);
+      const active = new M1Controller(config); controller = active;
+      active.on('diagnostic', entry => { if (['connection', 'backoff'].includes(entry.event)) streamDeck.logger.info('HEOS', entry); else streamDeck.logger.warn('HEOS', entry); });
+      active.on('state', () => {
+        if (deviceGeneration >= 0 && deviceGeneration !== active.snapshot().generation) { deviceClient = undefined; deviceSettings = undefined; deviceGeneration = -1; }
+        void renderAll(); void loadInputs();
       });
-      controller.on('state', () => { void volume.render(); });
-      void controller.start().catch(error => {
-        streamDeck.logger.error('HEOS observer stopped unexpectedly', { code: failureCode(error) });
-        void controller?.stop();
-      });
+      void active.start().catch(error => { logFailure('observer_stopped', error); void active.stop(); });
     }
-    await volume.render();
-  }).catch(error => { logFailure('configuration_rejected', error); });
+    await renderAll();
+  }).catch(error => { logFailure('configuration', error); });
   return configuration;
 }
-
-@action({ UUID: 'com.frogmagical.heosm1.volume' })
-class VolumeAction extends SingletonAction {
+function known() { const state = controller?.snapshot(); return state?.connection === 'ready' && !state.stale ? state : undefined; }
+function sourceLabel() {
+  const state = known(); if (!state) return '--';
+  const media = (state.amplifier.media || {}) as Record<string, unknown>, id = String(media.mid || '');
+  const labels: Record<string, string> = { 'inputs/tv': 'HDMI', 'inputs/optical_in_1': '光デジタル', 'inputs/line_in_1': 'アナログ' };
+  if (labels[id]) return labels[id];
+  if (/bluetooth/i.test(id + ' ' + String(media.type))) return 'Bluetooth';
+  if (id.startsWith('inputs/')) return inputs.find(item => item.id === id)?.name || id.slice(7);
+  const sources = Array.isArray(state.amplifier.sources) ? state.amplifier.sources as Record<string, unknown>[] : [];
+  if (sources.some(source => String(source.sid) === String(media.sid) && /bluetooth/i.test(String(source.name)))) return 'Bluetooth';
+  return String(media.sid) === '1027' ? '入力不明' : Number(media.sid) > 0 ? 'HEOS' : '--';
+}
+async function changeSetting(operation: string, settings: Settings, direction?: number) {
+  if (!controller || !config.writesEnabled || settingBusy) return false;
+  settingBusy = true;
+  try {
+  const active = controller, generation = active.device().generation;
+  const client = await settingsClient(), current = await refreshDeviceSettings();
+  if (controller !== active || active.device().generation !== generation) return false;
+  let next: number | string | boolean;
+  if (operation === 'bass' || operation === 'treble') {
+    const observed = current[operation]; if (observed === null) return false;
+    next = direction ? Math.max(-5, Math.min(5, observed + Math.sign(direction) * stepOf(settings))) : settings.value ?? 0;
+  } else if (operation === 'direct' || operation === 'bassBoost') {
+    if (current[operation] === null) return false; next = direction ? direction > 0 : !current[operation];
+  } else if (operation === 'soundMode' || operation === 'digitalFilter') {
+    const choices = operation === 'soundMode' ? current.soundModes : current.digitalFilters;
+    if (!choices.length) return false;
+    const index = choices.indexOf(current[operation]);
+    next = direction || !settings.mode ? choices[(index + (direction && direction < 0 ? -1 : 1) + choices.length) % choices.length]! : settings.mode!;
+    if (next === current[operation]) return false;
+  } else return false;
+  const ok = await active.deviceSetting(operation, verify => client.set(operation, next, () => {
+    verify();
+    if (controller !== active || active.device().host !== client.location.hostname) throw new Error('接続変更');
+  }));
+  if (ok) { await refreshDeviceSettings(); await renderAll(); }
+  return ok;
+  } finally { settingBusy = false; }
+}
+async function execute(settings: Settings, direction?: number): Promise<boolean> {
+  if (!controller) return false;
+  const active = controller;
+  const operation = settings.operation || 'play_pause';
+  try {
+    if (operation === 'volumeLimit') { await refreshDeviceSettings(); await renderAll(); return true; }
+    if (operation === 'volume_up' || operation === 'volume_down') return active.rotate(direction ?? (operation === 'volume_up' ? 1 : -1), stepOf(settings));
+    if (operation === 'mute') return direction ? active.rotate(direction, stepOf(settings)) : active.toggleMute();
+    if (operation === 'input_cycle' || (operation === 'input' && direction)) {
+      await loadInputs(); if (!inputs.length) return false;
+      const media = known()?.amplifier.media as Record<string, unknown> | undefined;
+      const index = inputs.findIndex(input => input.id === media?.mid);
+      return active.control('input', inputs[(index + (direction && direction < 0 ? -1 : 1) + inputs.length) % inputs.length]!.id);
+    }
+    if (operation === 'input') return active.control('input', settings.input);
+    if (['play_pause', 'play', 'pause', 'next', 'previous', 'heos'].includes(operation)) return active.control(operation as 'play_pause');
+    return await changeSetting(operation, settings, direction);
+  } catch (error) { logFailure('action', error, operation); return false; }
+}
+const xmlEscape = (v: string) => v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+function keyImage(title: string, subtitle: string) {
+  return `data:image/svg+xml;base64,${Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><rect width="144" height="144" rx="12" fill="#151d24"/><text x="72" y="66" text-anchor="middle" fill="#e6f7ff" font-family="sans-serif" font-size="20">${xmlEscape(title.slice(0, 12))}</text><text x="72" y="106" text-anchor="middle" fill="#7cd4f3" font-family="sans-serif" font-size="18">${xmlEscape(subtitle.slice(0, 14))}</text></svg>`).toString('base64')}`;
+}
+const artwork = new Map<string, Promise<string | undefined>>();
+function cover(url: string, track: string) {
+  if (!/^https?:\/\//i.test(url)) return Promise.resolve(undefined);
+  const key = JSON.stringify([url, track]);
+  if (!artwork.has(key)) {
+    if (artwork.size >= 8) artwork.delete(artwork.keys().next().value!);
+    artwork.set(key, (async () => {
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(3000) }), type = response.headers.get('content-type')?.split(';')[0] || '';
+        if (!response.ok || !['image/jpeg', 'image/png', 'image/webp'].includes(type)) return undefined;
+        const bytes = Buffer.from(await response.arrayBuffer()); if (bytes.length > 2 * 1024 * 1024) return undefined;
+        return `data:${type};base64,${bytes.toString('base64')}`;
+      } catch (error) { logFailure('artwork', error, 'GET artwork'); return undefined; }
+    })());
+  }
+  return artwork.get(key)!;
+}
+class M1Action extends SingletonAction<Settings> {
+  family = 'control';
+  private settings = new Map<string, Settings>();
+  private rendered = new Map<string, string>();
   private rendering = Promise.resolve();
-  private renderPending = false;
+  private pending = false;
   render() {
-    if (this.renderPending) return this.rendering;
-    this.renderPending = true;
+    if (this.pending) return this.rendering;
+    this.pending = true;
     this.rendering = this.rendering.then(async () => {
-      this.renderPending = false;
-      const values = feedback(controller?.snapshot(), config);
-      for (const instance of this.actions) if (instance.isDial()) {
-        try { await instance.setFeedback(values); } catch (error) { logFailure('feedback_failed', error); }
+      this.pending = false;
+      for (const instance of this.actions) {
+        const settings = this.settings.get(instance.id) || {}, state = known(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
+        const operation = settings.operation || 'play_pause', volume = feedback(state, config);
+        const play = state?.amplifier.playState === 'play' ? '再生中' : state?.amplifier.playState === 'pause' ? '一時停止' : state?.amplifier.playState === 'stop' ? '停止' : '--';
+        const title = String(media.song || media.station || sourceLabel()), artist = String(media.artist || ''), album = String(media.album || '');
+        const settingValue = deviceSettings?.[operation as keyof DeviceSettings];
+        const display = ['bass', 'treble'].includes(operation) ? (typeof settingValue === 'number' ? `${settingValue > 0 ? '+' : ''}${settingValue} dB` : '--')
+          : operation === 'volumeLimit' ? String(deviceSettings?.volumeLimit ?? '--')
+          : ['direct', 'bassBoost'].includes(operation) ? (typeof settingValue === 'boolean' ? settingValue ? 'ON' : 'OFF' : '--')
+          : ['soundMode', 'digitalFilter'].includes(operation) ? String(settingValue || '--')
+          : operation.startsWith('input') || operation === 'heos' ? sourceLabel() : play;
+        const signature = JSON.stringify([this.family, settings, volume, title, artist, album, media.image_url, display, play]);
+        if (this.rendered.get(instance.id) === signature) continue;
+        try {
+          if (this.family === 'nowplaying') {
+            const image = state ? await cover(String(media.image_url || ''), JSON.stringify([title, artist, album, media.mid])) : undefined;
+            if (state && (known()?.generation !== state.generation || JSON.stringify(known()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
+            if (instance.isDial()) await instance.setFeedback({ cover: image || 'imgs/icon.png', title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
+            else if (instance.isKey()) { await instance.setImage(image || keyImage(title, artist || sourceLabel())); await instance.setTitle(state ? `${title.slice(0, 18)}\n${artist.slice(0, 18)}\n${(album || play).slice(0, 18)}` : '--'); }
+          } else if (instance.isDial()) await instance.setFeedback(this.family === 'volume' ? volume : { title: operations[operation] || operation, value: state ? display : '--', status: state ? (config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
+          else if (instance.isKey()) { await instance.setTitle(''); await instance.setImage(this.family === 'volume' ? keyImage(`VOL ${volume.value}`, state?.amplifier.mute === 'on' ? 'MUTE' : volume.status) : keyImage(operations[operation] || operation, state ? display : '--')); }
+          this.rendered.set(instance.id, signature);
+        } catch (error) { logFailure('display', error); }
       }
-    }).catch(error => { this.renderPending = false; logFailure('render_failed', error); });
+    }).catch(error => { this.pending = false; logFailure('render', error); });
     return this.rendering;
   }
-  override async onWillAppear(ev: WillAppearEvent) {
-    // Immediately erase stale host feedback before asynchronous settings/discovery.
-    if (ev.action.isDial()) await ev.action.setFeedback(feedback(undefined, config));
-    await configuration;
-    await this.render();
+  override async onWillAppear(ev: WillAppearEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await configuration; await this.render(); }
+  override onWillDisappear(ev: WillDisappearEvent<Settings>) { this.settings.delete(ev.action.id); this.rendered.delete(ev.action.id); }
+  override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await this.render(); }
+  override async onDialRotate(ev: DialRotateEvent<Settings>) {
+    if (!Number.isInteger(ev.payload.ticks) || ev.payload.ticks === 0) return;
+    const settings = ev.payload.settings || this.settings.get(ev.action.id) || {};
+    const ok = this.family === 'volume' ? controller?.rotate(ev.payload.ticks, stepOf(settings))
+      : this.family === 'nowplaying' || ['play_pause', 'play', 'pause', 'next', 'previous'].includes(settings.operation || 'play_pause') ? await controller?.control(ev.payload.ticks > 0 ? 'next' : 'previous')
+      : await execute(settings, Math.sign(ev.payload.ticks));
+    if (!ok) await ev.action.showAlert();
   }
-  override async onDialRotate(ev: DialRotateEvent) {
-    if (!controller?.rotate(ev.payload.ticks)) await ev.action.showAlert();
-  }
-  override async onDialUp(ev: DialUpEvent) {
-    if (!await controller?.toggleMute()) await ev.action.showAlert();
-  }
-  override async onPropertyInspectorDidAppear(_ev: PropertyInspectorDidAppearEvent) {
-    await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config });
-  }
-  override async onSendToPlugin(ev: SendToPluginEvent<import('@elgato/utils').JsonValue, import('@elgato/utils').JsonObject>) {
-    const message = ev.payload as { kind?: unknown; config?: unknown; localAddress?: unknown } | null;
+  private async press(settings: Settings) { return this.family === 'volume' ? controller?.toggleMute() : this.family === 'nowplaying' ? controller?.control('play_pause') : execute(settings); }
+  override async onDialUp(ev: DialUpEvent<Settings>) { if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
+  override async onKeyUp(ev: KeyUpEvent<Settings>) { if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
+  override async onTouchTap(ev: TouchTapEvent<Settings>) { if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
+  private async sendConfig(settings: Settings, saved = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, actionSettings: settings, inputs, deviceSettings: deviceSettings || null, saved }); }
+  override async onPropertyInspectorDidAppear(ev: PropertyInspectorDidAppearEvent) { await this.sendConfig(this.settings.get(ev.action.id) || {}); }
+  override async onSendToPlugin(ev: SendToPluginEvent<import('@elgato/utils').JsonValue, Settings>) {
+    const message = ev.payload as { kind?: string; config?: unknown; actionSettings?: Settings; localAddress?: string } | null;
     try {
-      if (message?.kind === 'load') await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config });
-      if (message?.kind === 'scan') {
-        const players = await scan(typeof message.localAddress === 'string' ? message.localAddress : '');
-        await streamDeck.ui.sendToPropertyInspector({ kind: 'devices', players: players.map(p => ({ serial: p.serial, name: p.name || 'MODEL M1' })) });
-      }
+      if (message?.kind === 'load') await this.sendConfig(this.settings.get(ev.action.id) || {});
+      if (message?.kind === 'scan') { const players = await scan(typeof message.localAddress === 'string' ? message.localAddress : ''); await streamDeck.ui.sendToPropertyInspector({ kind: 'devices', players: players.map(p => ({ serial: p.serial, name: p.name || 'MODEL M1' })) }); }
+      if (message?.kind === 'refresh') { await loadInputs(); await refreshDeviceSettings(); await renderAll(); await this.sendConfig(this.settings.get(ev.action.id) || {}); }
       if (message?.kind === 'save') {
-        await configure(message.config);
-        await streamDeck.settings.setGlobalSettings(config);
-        await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, saved: true });
+        await configure(message.config); await streamDeck.settings.setGlobalSettings(config);
+        const settings = message.actionSettings || {}; await ev.action.setSettings(settings); this.settings.set(ev.action.id, settings);
+        await this.sendConfig(settings, true); await this.render();
       }
-    } catch (error) {
-      logFailure('inspector_request_failed', error);
-      await streamDeck.ui.sendToPropertyInspector({ kind: 'error', message: '検出・保存に失敗しました。設定とLAN接続を確認してください。' });
-    }
+    } catch (error) { logFailure('inspector', error, message?.kind); await streamDeck.ui.sendToPropertyInspector({ kind: 'error', message: error instanceof Error ? error.message : '操作に失敗しました' }); }
   }
 }
-
-const volume = new VolumeAction();
+@action({ UUID: 'com.frogmagical.heosm1.volume' })
+class VolumeAction extends M1Action { override family = 'volume'; }
+@action({ UUID: 'com.frogmagical.heosm1.control' })
+class ControlAction extends M1Action {}
+@action({ UUID: 'com.frogmagical.heosm1.nowplaying' })
+class NowPlayingAction extends M1Action { override family = 'nowplaying'; }
+const actions = [new VolumeAction(), new ControlAction(), new NowPlayingAction()];
+async function renderAll() { await Promise.all(actions.map(instance => instance.render())); }
 function fatal(context: string, error: unknown) {
-  try { streamDeck.logger.error(`HEOS ${context}`, { code: failureCode(error) }); } catch { /* Stop even when logging fails. */ }
+  try { streamDeck.logger.error(`HEOS ${context}`, error); } catch {}
   void (async () => { try { await controller?.stop(); } finally { process.exit(1); } })();
 }
 process.on('unhandledRejection', error => fatal('unhandled_rejection', error));
 process.on('uncaughtException', error => fatal('uncaught_exception', error));
 streamDeck.logger.info('HEOS M1 diagnostics active');
-streamDeck.actions.registerAction(volume);
+for (const instance of actions) streamDeck.actions.registerAction(instance);
 streamDeck.settings.onDidReceiveGlobalSettings(ev => { void configure(ev.settings); });
 await streamDeck.connect();
 await configure(await streamDeck.settings.getGlobalSettings());

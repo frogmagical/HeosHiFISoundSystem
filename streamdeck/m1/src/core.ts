@@ -55,14 +55,16 @@ export async function scan(localAddress = '', signal?: AbortSignal): Promise<Pla
   return [...players.values()];
 }
 
-const writePattern = /^player\/(set_volume\?pid=-?\d+&level=\d+|set_mute\?pid=-?\d+&state=(on|off))$/;
+const writePattern = /^(?:player\/(set_volume\?pid=-?\d+&level=\d+|set_mute\?pid=-?\d+&state=(on|off)|set_play_state\?pid=-?\d+&state=(play|pause|stop)|play_(next|previous)\?pid=-?\d+|play_queue\?pid=-?\d+&qid=\d+)|browse\/play_input\?pid=-?\d+&input=inputs\/[a-zA-Z0-9_]+)$/;
+const extraReadPattern = /^(browse\/browse\?sid=-?\d+(?:&cid=[a-zA-Z0-9_%.-]+)?|player\/get_queue\?pid=-?\d+)$/;
 class ControlSession extends Session {
   guard: (uri: string, session: Session) => void;
   constructor(options: SessionOptions, guard: (uri: string, session: Session) => void) { super(options); this.guard = guard; }
-  override permits(uri: string) { return super.permits(uri) || writePattern.test(uri); }
+  override permits(uri: string) { return super.permits(uri) || extraReadPattern.test(uri) || writePattern.test(uri); }
   override beforeSend(uri: string) { if (writePattern.test(uri)) this.guard(uri, this); }
 }
-type Ticket = { session: Session; generation: number; epoch: number; pid: string; kind: 'volume' | 'mute'; uri: string; consumed: boolean };
+type Ticket = { session: Session; generation: number; epoch: number; pid: string; kind: 'volume' | 'mute' | 'control'; step?: number; uri: string; consumed: boolean };
+export type Input = { id: string; name: string };
 export class M1Controller extends EventEmitter {
   readonly observer: Observer;
   readonly config: Config;
@@ -108,10 +110,22 @@ export class M1Controller extends EventEmitter {
   }
   start() { this.runPromise ??= this.observer.run(this.abort.signal); return this.runPromise; }
   snapshot() { return this.observer.snapshot(); }
+  device() {
+    const state = this.ready();
+    return { host: this.observer.session!.host, serial: this.config.serial, generation: state.generation, addresses: interfaces(this.config.localAddress) };
+  }
   private diagnostic(event: string, error?: unknown, details: Record<string, string | number> = {}) {
+    const redact = (text: string) => {
+      for (const secret of [this.config.serial, this.observer.pid, this.observer.session?.host, this.config.localAddress]) {
+        if (secret) text = text.replaceAll(secret, '<private>');
+      }
+      return text;
+    };
     try {
       this.emit('diagnostic', {
         event, ...details, code: error === undefined ? undefined : failureCode(error),
+        error: error === undefined ? undefined : redact(error instanceof Error ? error.message : String(error)),
+        stack: error instanceof Error ? redact(error.stack || '') : undefined,
         connection: this.observer.state.connection, generation: this.observer.state.generation
       });
     } catch { /* A diagnostic sink failure must not change command handling. */ }
@@ -136,12 +150,13 @@ export class M1Controller extends EventEmitter {
     const state = this.writable(), ticket = this.ticket;
     const [command, query] = uri.split('?'), fields = parameters(query);
     if (!ticket || ticket.consumed || ticket.uri !== uri || ticket.epoch !== this.intentEpoch || ticket.session !== session || this.observer.session !== session || ticket.generation !== state.generation || ticket.pid !== this.observer.pid || fields.pid !== ticket.pid) throw new Error('失効した操作要求');
+    if (ticket.kind === 'control') { ticket.consumed = true; return; }
     this.fresh(state, 'volume');
     const volume = state.amplifier.volume;
     if (!Number.isInteger(volume) || Number(volume) < 0 || Number(volume) > 100) throw new Error('音量不明');
     if (command === 'player/set_volume') {
       const next = Number(fields.level);
-      if (ticket.kind !== 'volume' || !Number.isInteger(next) || next < 0 || next > 100 || next > Number(volume) + 1) throw new Error('音量制限');
+      if (ticket.kind !== 'volume' || !Number.isInteger(next) || next < 0 || next > 100 || next > Number(volume) + (ticket.step || 1)) throw new Error('音量制限');
     } else {
       this.fresh(state, 'mute');
       if (ticket.kind !== 'mute' || !['on', 'off'].includes(state.amplifier.mute || '')) throw new Error('ミュート状態不明');
@@ -167,11 +182,11 @@ export class M1Controller extends EventEmitter {
     this.observer.setField(field, value, `player/get_${field}`);
     this.observer.publish();
   }
-  rotate(ticks: number): boolean {
+  rotate(ticks: number, step = 1): boolean {
     try { this.writable(); } catch { return false; }
-    if (!Number.isInteger(ticks) || ticks === 0) return false;
+    if (!Number.isInteger(ticks) || ticks === 0 || !Number.isInteger(step) || step < 1 || step > 5) return false;
     // No unbounded backlog. A burst and its trailing request are capped to one step.
-    this.pending = Math.max(-1, Math.min(1, this.pending + Math.sign(ticks)));
+    this.pending = Math.max(-step, Math.min(step, this.pending + Math.sign(ticks) * step));
     this.schedule();
     return true;
   }
@@ -196,7 +211,7 @@ export class M1Controller extends EventEmitter {
     try {
       this.writable();
       if (!session || !this.observer.pid) throw new Error('未接続');
-      ticket = { session, generation, epoch: this.intentEpoch, pid: this.observer.pid, kind, uri: '', consumed: false };
+      ticket = { session, generation, epoch: this.intentEpoch, pid: this.observer.pid, kind, step: Math.abs(delta) || 1, uri: '', consumed: false };
       await this.read('volume', ticket);
       if (kind === 'mute') await this.read('mute', ticket);
       const state = this.writable();
@@ -219,7 +234,7 @@ export class M1Controller extends EventEmitter {
       await this.read(kind, ticket, true);
       return true;
     } catch (error) {
-      this.diagnostic('operation_failed', error, { operation: kind, phase });
+      this.diagnostic('operation_failed', error, { operation: kind, phase, command: ticket?.uri.replace(/pid=-?\d+/, 'pid=<target>') || `player/get_${kind}` });
       this.pending = 0;
       // Never retry a write. If its outcome is uncertain, reconnect and observe from scratch.
       if (ticket?.consumed && this.observer.session === session) session?.close();
@@ -228,6 +243,80 @@ export class M1Controller extends EventEmitter {
       this.ticket = null; this.busy = false;
       this.schedule();
     }
+  }
+  async inputs(): Promise<Input[]> {
+    this.ready();
+    const session = this.observer.session!, generation = this.observer.state.generation;
+    const top = await session.command('browse/browse?sid=1027');
+    const items: Record<string, unknown>[] = Array.isArray(top.payload) ? top.payload as Record<string, unknown>[] : [];
+    const own = items.filter(item => String(item.sid) === this.observer.pid || String(item.cid) === this.observer.pid);
+    const candidates = own.length ? own : items.length === 1 ? items : [];
+    const result: Input[] = [];
+    const add = (list: Record<string, unknown>[]) => {
+      for (const item of list) if (typeof item.mid === 'string' && /^inputs\/[a-zA-Z0-9_]+$/.test(item.mid) && item.playable === 'yes') {
+        result.push({ id: item.mid, name: typeof item.name === 'string' ? item.name : item.mid });
+      }
+    };
+    add(items);
+    for (const item of candidates) {
+      if (!/^-?\d+$/.test(String(item.sid))) continue;
+      const uri = `browse/browse?sid=${item.sid}${item.cid ? `&cid=${encodeURIComponent(String(item.cid))}` : ''}`;
+      const response = await session.command(uri);
+      if (Array.isArray(response.payload)) add(response.payload as Record<string, unknown>[]);
+    }
+    if (this.observer.session !== session || this.ready().generation !== generation) throw new Error('接続変更');
+    return [...new Map(result.map(input => [input.id, input])).values()];
+  }
+  async control(operation: 'play_pause' | 'play' | 'pause' | 'next' | 'previous' | 'input' | 'heos', input?: string): Promise<boolean> {
+    if (this.busy || this.disposed) return false;
+    this.busy = true; this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+    let ticket: Ticket | undefined;
+    try {
+      const state = this.writable(), session = this.observer.session!, pid = this.observer.pid!;
+      ticket = { session, generation: state.generation, epoch: this.intentEpoch, pid, kind: 'control', uri: '', consumed: false };
+      if (operation === 'input') {
+        if (!(await this.inputs()).some(item => item.id === input)) throw new Error('Input not advertised by this M1');
+        ticket.uri = `browse/play_input?pid=${pid}&input=${input}`;
+      } else if (operation === 'heos') {
+        const queue = await session.command(`player/get_queue?pid=${pid}`);
+        const tracks = Array.isArray(queue.payload) ? queue.payload as Record<string, unknown>[] : [];
+        const current = (state.amplifier.media as Record<string, unknown> | undefined)?.qid;
+        const track = tracks.find(item => String(item.qid) === String(current)) || tracks[0];
+        if (!track || !/^\d+$/.test(String(track.qid))) throw new Error('HEOS queue is empty; choose music in the HEOS app');
+        ticket.uri = `player/play_queue?pid=${pid}&qid=${track.qid}`;
+      } else if (operation === 'next' || operation === 'previous') ticket.uri = `player/play_${operation}?pid=${pid}`;
+      else {
+        let next: string = operation;
+        if (operation === 'play_pause') {
+          const revision = this.observer.eventRevision;
+          const response = await session.command(`player/get_play_state?pid=${pid}`);
+          if (revision !== this.observer.eventRevision) throw new Error('外部操作と競合、操作を破棄');
+          const observed = parameters(response.heos.message).state;
+          if (!['play', 'pause', 'stop'].includes(observed || '')) throw new Error('再生状態不明');
+          next = observed === 'play' ? 'pause' : 'play';
+        }
+        ticket.uri = `player/set_play_state?pid=${pid}&state=${next}`;
+      }
+      this.ticket = ticket;
+      await session.command(ticket.uri);
+      this.observer.dirty = true;
+      return true;
+    } catch (error) {
+      this.diagnostic('operation_failed', error, { operation, command: ticket?.uri.replace(/pid=-?\d+/, 'pid=<target>') || operation });
+      if (ticket?.consumed && !ticket.session.closed) ticket.session.close();
+      return false;
+    } finally { this.ticket = null; this.busy = false; }
+  }
+  async deviceSetting(operation: string, action: (verify: () => void) => Promise<void>): Promise<boolean> {
+    if (this.busy || this.disposed) return false;
+    this.busy = true; this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+    try {
+      const state = this.writable(), generation = state.generation, epoch = this.intentEpoch;
+      const verify = () => { if (this.writable().generation !== generation || this.intentEpoch !== epoch) throw new Error('失効した操作要求'); };
+      await action(verify);
+      return true;
+    } catch (error) { this.diagnostic('operation_failed', error, { operation, command: operation }); return false; }
+    finally { this.busy = false; }
   }
   async stop() {
     this.disposed = true; this.pending = 0; this.ticket = null;

@@ -1,5 +1,8 @@
 # 状態管理設計
 
+v0.3.0更新: 通常音量と本体設定の独立を維持し、本体設定用の任意UPnPクライアントを追加した。Volume Limitは取得/表示のみ。以下のv0.2系の制限・受入手順は履歴であり、現在の実装範囲は [プラグインREADME](../streamdeck/m1/README.md)を参照。
+
+
 2026-12-16。MODEL M1を状態の正本とする。調査実装は `src/heos-events.cjs`、入口は `scripts/Watch-HeosEvents.ps1`。制御コマンド送信、Stream Deck UI、常駐サービスの登録は実装していない。
 
 上記はPhase 3の観測モジュールの範囲。Phase 4では同じObserverを独自プラグイン内で再利用し、送信時ガード付きの音量/ミュート制御とUIを追加した。[Phase 4設計](streamdeck-mvp.md)を参照。観測モジュールの既定許可リストは変更せず、別の常駐サービスも登録しない。

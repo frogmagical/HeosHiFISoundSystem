@@ -47,3 +47,21 @@ Phase 3の別モジュールでは受信ループで応答とイベントを分�
 [HiFi ControlのHEOS説明](https://hificontrol.com/kb/device-plugins/heos)のTCP 23電源操作はAVレシーバー向けであり、M1対応の根拠にはしない。[M1製品ページ](https://www.marantz.com/en/product/amplifiers/model-m1/MODELM1.html)には外部制御システム対応の記載があるが、今回M1固有の公開IP電源コマンドは確定できていない。次段階で公式のカスタムインテグレーション資料・機器の公開UPnPサービス記述を確認する。未確認のAVRコマンドを試送信しない。
 
 本体ACTサービスのGetVolumeLimit / SetVolumeLimitの発見は [音量モデル](m1-volume-model.md)へ記録した。読み取り成功と設定対応は区別する。UPnP最大音量・EQ等は将来調査であり、MVPの依存・操作条件にしない。
+
+## v0.3.0で追加した実装と読み取り調査
+
+2026-12-16、HEOS公式CLI仕様と実機のサービス記述を確認した。browse/browseのAUX仮想ソース1027から当該機器のサブソースを辿ると、inputs/tv、inputs/optical_in_1、inputs/line_in_1が得られた。これらをbrowse/play_inputで選択する実装を追加した。Bluetoothは列挙されず、推測したIDは送らない。player/set_play_state、play_next、play_previous、get_queue/play_queueを追加し、HEOSは既存キューの再開として扱う。入力・再生の書込は模擬試験のみで、ソースごとの実機動作は未確認。
+
+楽曲情報はget_now_playing_mediaのsong/artist/album/image_urlを表示する。アートURLの取得は音源が指定した配信先へ行う。曲情報と再生状態は既存のイベント/補助読取を継承する。
+
+| 本体API | 実機読み取り | 実装 | 留意点 |
+| --- | --- | --- | --- |
+| ACT GetVolumeLimit / SetVolumeLimit | Get成功 | 取得/表示のみ | ui1、範囲/意味が未確定。Set未実行 |
+| RenderingControl X_GetBass / X_SetBass | Get成功 | -5〜+5 dBとAPI値0〜10の対応 | SCPDの範囲0〜10、既定5。Setは模擬のみ |
+| RenderingControl X_GetTreble / X_SetTreble | Get成功 | 同上 | 同上 |
+| ACT GetAudioConfig / SetAudioConfig | Get成功 | sourceDirect、bassBoost、soundMode、digitalFilterの更新 | 変更前に全体取得して他項目を保持。Setは模擬のみ |
+| RenderingControl ListPresets / X_GetPreset | 一覧成功、現在プリセットは空 | プリセット切替は未対応 | 名前だけでM1での効果を断定しない |
+
+実機のAudioConfigはavailableSoundModes=STEREO、availableDigitalFilter=FILTER_1,FILTER_2を返した。選択肢は機器が列挙した値だけを使う。ampPowerというフィールドはあるが、Network/Deep Standbyとの対応が分からず電源コマンドにしない。TvConfigにDialogue/Nightの情報はあるが、設定の意味・値域は未確認で変更しない。
+
+公式製品情報はBass/Treble、Direct等の存在を示すが、SOAPフィールドの詳細保証ではない。[MODEL M1製品情報](https://www.marantz.com/en-eu/product/amplifiers/model-m1/MODELM1.html)、[電源管理](https://manuals.marantz.com/ModelM1/ALL/EN/PCIRSYoxzxztxf.php)を参照。記述・応答の生データはGit除外のlogs/へ保存し、実機の設定変更は行っていない。

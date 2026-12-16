@@ -1,12 +1,27 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HEOS M1</title>
-<style>body{background:#292929;color:#eee;font:13px system-ui;padding:12px}label{display:block;margin:12px 0}input,select,button{font:inherit;box-sizing:border-box;padding:6px}input:not([type=checkbox]),select{width:100%;background:#444;color:white;border:1px solid #777}button{margin:6px 4px 6px 0}small{color:#ccc}#message{min-height:2em;white-space:pre-wrap}</style></head><body>
-<p>M1一台の設定です。すべてのダイヤルで共有します。</p>
+<style>body{background:#292929;color:#eee;font:13px system-ui;padding:12px}label{display:block;margin:12px 0}input,select,button{font:inherit;box-sizing:border-box;padding:6px}input:not([type=checkbox]),select{width:100%;background:#444;color:white;border:1px solid #777}button{margin:6px 4px 6px 0}small{color:#ccc}#message,pre{white-space:pre-wrap;overflow-wrap:anywhere}fieldset{border:1px solid #666;margin:12px 0} [hidden]{display:none!important}</style></head><body>
+<fieldset><legend>共通の対象M1</legend>
 <label>PCのLAN IPv4（空欄で自動検出）<input id="localAddress" autocomplete="off"></label>
 <button id="scan">M1を検出</button>
 <label>検出したM1<select id="devices"><option value="">未選択</option></select></label>
 <label>固定するシリアル番号<input id="serial" autocomplete="off"></label>
 <label><input id="enabled" type="checkbox"> プラグインからの操作を有効にする</label>
-<small>通常音量はHEOS値の0〜100をそのまま操作・表示します。1操作は1段階。本体の最大音量（Volume Limit）はiPhoneのHEOSアプリで設定してください。このプラグインは本体上限を取得・変更しません。旧設定からの移行時は操作無効になります。</small>
+<small>対象と操作有効設定は全アクションで共有します。通常音量はHEOS値0〜100。本体Volume Limitとは独立しています。</small></fieldset>
+<fieldset><legend>このボタン / ダイヤル</legend>
+<label id="operationRow">操作<select id="operation">
+<option value="play_pause">再生 / 一時停止</option><option value="play">再生</option><option value="pause">一時停止</option><option value="next">次の曲</option><option value="previous">前の曲</option>
+<option value="input">入力を指定</option><option value="input_cycle">入力を順送り</option><option value="heos">HEOS（キュー再開）</option>
+<option value="mute">ミュート切替</option><option value="volume_up">音量＋</option><option value="volume_down">音量－</option>
+<option value="bass">Bass</option><option value="treble">Treble</option><option value="direct">Direct切替</option><option value="bassBoost">Bass Boost切替</option><option value="soundMode">サウンドモード</option><option value="digitalFilter">デジタルフィルター</option><option value="volumeLimit">本体Volume Limit（表示のみ）</option>
+</select></label>
+<label id="inputRow">入力<select id="input"><option value="">状態を更新してください</option></select></label>
+<label id="stepRow">音量 / EQの操作幅（1〜5）<input id="step" type="number" min="1" max="5" step="1" value="1"></label>
+<label id="valueRow">ボタンで設定する値（-5〜+5 dB）<input id="value" type="number" min="-5" max="5" step="1" value="0"></label>
+<label id="modeRow">ボタンで選ぶモード<select id="mode"><option value="">順送り</option></select></label>
+<small id="actionHelp"></small>
+</fieldset>
+<button id="refresh">入力・本体状態を読む</button><pre id="deviceState"></pre>
+<small>Bass/Treble・Direct等は本体に保存される設定です。保存ボタンはアクション設定だけを保存し、本体変更は配置したボタン/ダイヤルの操作で実行します。Volume Limitの変更、電源/スタンバイ、未列挙のBluetooth切替は未対応です。</small>
 <p><button id="save">保存</button></p><p id="message" role="status"></p>
 <script src="inspector.js"></script></body></html>

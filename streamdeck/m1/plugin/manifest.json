@@ -2,28 +2,95 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.frogmagical.heosm1",
   "Name": "HEOS M1",
-  "Version": "0.2.2.0",
+  "Version": "0.3.0.0",
   "Author": "HeosHiFISoundSystem contributors",
-  "Description": "Independent MODEL M1 volume and mute control over local HEOS.",
+  "Description": "MODEL M1 controls, playback, now playing and device settings.",
   "Category": "HEOS M1",
   "CategoryIcon": "imgs/icon",
   "Icon": "imgs/icon",
   "CodePath": "bin/plugin.js",
   "SDKVersion": 2,
-  "Nodejs": { "Version": "24" },
-  "Software": { "MinimumVersion": "7.1" },
-  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
-  "Actions": [{
-    "UUID": "com.frogmagical.heosm1.volume",
-    "Name": "M1 Volume / Mute",
-    "Icon": "imgs/icon",
-    "Tooltip": "Turn to adjust M1 volume; release press to toggle mute.",
-    "Controllers": ["Encoder"],
-    "PropertyInspectorPath": "ui/index.html",
-    "States": [{ "Image": "imgs/icon" }],
-    "Encoder": {
-      "layout": "layouts/volume.json",
-      "TriggerDescription": { "Rotate": "音量を調整", "Push": "ミュート切替（離したとき）" }
+  "Nodejs": {
+    "Version": "24"
+  },
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
     }
-  }]
+  ],
+  "Actions": [
+    {
+      "UUID": "com.frogmagical.heosm1.volume",
+      "Name": "M1 Volume / Mute",
+      "Icon": "imgs/icon",
+      "Tooltip": "M1音量。ダイヤル回転で増減、押下/ボタンでミュート。",
+      "Controllers": [
+        "Encoder",
+        "Keypad"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/icon"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/volume.json",
+        "TriggerDescription": {
+          "Rotate": "音量を調整",
+          "Push": "ミュート切替（離したとき）"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.control",
+      "Name": "M1 Control",
+      "Icon": "imgs/icon",
+      "Tooltip": "入力・再生・本体設定を選択",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/icon"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/control.json",
+        "TriggerDescription": {
+          "Rotate": "選択した操作 / 曲送り・戻し",
+          "Push": "実行"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.nowplaying",
+      "Name": "M1 Now Playing",
+      "Icon": "imgs/icon",
+      "Tooltip": "曲名・アーティスト・アルバムアート。押下で再生/一時停止、回転で曲送り/戻し",
+      "Controllers": [
+        "Keypad",
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/icon"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/nowplaying.json",
+        "TriggerDescription": {
+          "Rotate": "選択した操作 / 曲送り・戻し",
+          "Push": "実行"
+        }
+      }
+    }
+  ]
 }

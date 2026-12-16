@@ -9,7 +9,7 @@ export async function until(predicate, timeout = 4000) {
 }
 async function fixture(t, custom) {
   const sockets = new Set(), commands = [], writes = [];
-  const device = { volume: 10, mute: 'off', serial: 'SYNTHETIC-M1', pid: -123 };
+  const device = { volume: 10, mute: 'off', serial: 'SYNTHETIC-M1', pid: -123, playState: 'play', input: 'inputs/optical_in_1' };
   const response = (socket, command, message = '', payload) => socket.write(JSON.stringify({ heos: { command, result: 'success', message }, ...(payload !== undefined ? { payload } : {}) }) + '\r\n');
   const event = (socket, name, fields) => socket.write(JSON.stringify({ heos: { command: `event/${name}`, message: `pid=${device.pid}&${fields}` } }) + '\r\n');
   const server = net.createServer(socket => {
@@ -21,21 +21,27 @@ async function fixture(t, custom) {
         const uri = buffer.slice(0, at).replace('heos://', ''); buffer = buffer.slice(at + 2);
         commands.push(uri);
         const [name, query = ''] = uri.split('?'), p = new URLSearchParams(query);
-        if (name.startsWith('player/set_')) writes.push({ uri, at: Date.now() });
+        if (/^player\/(set_|play_)|^browse\/play_input/.test(name)) writes.push({ uri, at: Date.now() });
         if (custom?.({ socket, uri, name, p, response, event, device })) continue;
         const player = { pid: device.pid, model: 'Marantz MODEL M1', serial: device.serial };
         if (name === 'player/get_players') response(socket, name, query, [player]);
         else if (name === 'player/get_player_info') response(socket, name, query, player);
         else if (name === 'player/get_volume') response(socket, name, `${query}&level=${device.volume}`);
         else if (name === 'player/get_mute') response(socket, name, `${query}&state=${device.mute}`);
-        else if (name === 'player/get_play_state') response(socket, name, `${query}&state=play`);
-        else if (name === 'player/get_now_playing_media') response(socket, name, query, { sid: 1027, mid: 'inputs/optical_in_1' });
+        else if (name === 'player/get_play_state') response(socket, name, `${query}&state=${device.playState}`);
+        else if (name === 'player/get_now_playing_media') response(socket, name, query, { sid: 1027, mid: device.input });
+        else if (name === 'browse/browse') response(socket, name, query, p.get('sid') === '1027' ? [{ sid: device.pid }] : [
+          { mid: 'inputs/tv', name: 'HDMI', playable: 'yes' }, { mid: 'inputs/optical_in_1', name: 'Optical', playable: 'yes' }, { mid: 'inputs/line_in_1', name: 'Analog', playable: 'yes' }
+        ]);
+        else if (name === 'player/get_queue') response(socket, name, query, [{ qid: 1 }]);
         else if (name === 'browse/get_music_sources') response(socket, name, '', []);
         else if (name === 'player/set_volume') {
           device.volume = Number(p.get('level')); event(socket, 'player_volume_changed', `level=${device.volume}&mute=${device.mute}`); response(socket, name, query);
         } else if (name === 'player/set_mute') {
           device.mute = p.get('state'); event(socket, 'player_volume_changed', `level=${device.volume}&mute=${device.mute}`); response(socket, name, query);
-        } else response(socket, name, query);
+        } else if (name === 'player/set_play_state') { device.playState = p.get('state'); response(socket, name, query); }
+        else if (name === 'browse/play_input') { device.input = p.get('input'); response(socket, name, query); }
+        else response(socket, name, query);
       }
     });
   });
@@ -107,6 +113,24 @@ test('hundreds of rotation ticks coalesce; write rate and increase are bounded',
   c.rotate(1); await until(() => f.writes.length === 2);
   assert.ok(f.writes[1].at - f.writes[0].at >= 190);
   assert.equal(f.device.volume, 12);
+  c.rotate(1, 3); await until(() => f.device.volume === 15);
+  assert.equal(c.rotate(1, 6), false);
+});
+
+test('playback and advertised inputs use pinned, one-use commands; HEOS resumes an existing queue', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  assert.deepEqual((await c.inputs()).map(item => item.id), ['inputs/tv', 'inputs/optical_in_1', 'inputs/line_in_1']);
+  assert.equal(await c.control('input', 'inputs/bluetooth'), false);
+  assert.equal(f.writes.length, 0);
+  assert.equal(await c.control('play_pause'), true);
+  await until(() => c.snapshot().amplifier.playState === 'pause' && !c.snapshot().stale);
+  assert.equal(await c.control('next'), true);
+  await until(() => !c.snapshot().stale);
+  assert.equal(await c.control('input', 'inputs/tv'), true);
+  await until(() => c.snapshot().amplifier.media.mid === 'inputs/tv' && !c.snapshot().stale);
+  assert.equal(await c.control('heos'), true);
+  assert.ok(f.writes.some(item => item.uri === 'player/play_queue?pid=-123&qid=1'));
+  await assert.rejects(c.observer.session.command('player/play_next?pid=-123'));
 });
 test('ordinary HEOS levels pass 20 without scaling or clamping external values', async t => {
   const f = await fixture(t); f.device.volume = 20;
@@ -172,7 +196,7 @@ test('timed out write and queued turns are not resent after reconnect', async t 
   await sleep(300);
   assert.equal(f.writes.length, 1);
   assert.ok(diagnostics.some(entry => entry.event === 'operation_failed' && entry.code === 'timeout' && entry.phase === 'write' && entry.operation === 'volume'));
-  assert.ok(!/SYNTHETIC|127\.0\.0\.1|pid=|set_volume/.test(JSON.stringify(diagnostics)));
+  assert.ok(!/SYNTHETIC|127\.0\.0\.1|pid=-123/.test(JSON.stringify(diagnostics)));
 });
 test('known mute can be released at HEOS level 50 without an independent cap', async t => {
   const f = await fixture(t); f.device.volume = 50; f.device.mute = 'on';

@@ -32,7 +32,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Plugin build or tests failed.' }
         # Repeat plugin runtime tests with a different existing Node binary if requested.
         if ($NodePath -ne 'node') {
-            & $nodeExecutable --test tests/core.test.mjs tests/sdk.test.mjs
+            & $nodeExecutable --test tests/core.test.mjs tests/sdk.test.mjs tests/device-settings.test.mjs
             if ($LASTEXITCODE -ne 0) { throw 'Selected runtime tests failed.' }
         }
         & $npmExecutable run validate
@@ -45,7 +45,7 @@ try {
     $packagePath = Join-Path $pluginRoot 'dist/com.frogmagical.heosm1.streamDeckPlugin'
     $prefix = 'com.frogmagical.heosm1.sdPlugin/'
     $expected = @('manifest.json','package.json','THIRD_PARTY_NOTICES.txt','bin/plugin.js',
-        'imgs/icon.png','imgs/icon@2x.png','layouts/volume.json','ui/index.html','ui/inspector.js')
+        'imgs/icon.png','imgs/icon@2x.png','layouts/volume.json','layouts/control.json','layouts/nowplaying.json','ui/index.html','ui/inspector.js')
     $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
     try {
         $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })

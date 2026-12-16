@@ -13,7 +13,7 @@ if (locked.version !== metadata.version || locked.packages[''].version !== metad
 }
 const out = 'dist/com.frogmagical.heosm1.sdPlugin';
 fs.mkdirSync(out, { recursive: true });
-for (const file of ['.sdignore', 'manifest.json', 'layouts/volume.json', 'ui/index.html', 'ui/inspector.js']) {
+for (const file of ['.sdignore', 'manifest.json', 'layouts/volume.json', 'layouts/control.json', 'layouts/nowplaying.json', 'ui/index.html', 'ui/inspector.js']) {
   fs.mkdirSync(path.dirname(`${out}/${file}`), { recursive: true });
   fs.copyFileSync(`plugin/${file}`, `${out}/${file}`);
 }
@@ -23,6 +23,7 @@ await build({ entryPoints: ['src/plugin.ts'], outfile: `${out}/bin/plugin.js`, b
 await build({ entryPoints: ['src/core.ts'], outfile: 'dist/core.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24',
   banner: { js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);' } });
 // Original geometric icon, generated locally without image libraries or third-party art.
+await build({ entryPoints: ['src/device-settings.ts'], outfile: 'dist/device-settings.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node24' });
 function crc32(data) { let n = 0xffffffff; for (const byte of data) { n ^= byte; for (let i = 0; i < 8; i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0); } return (n ^ 0xffffffff) >>> 0; }
 function chunk(type, data) { const body = Buffer.concat([Buffer.from(type), data]), header = Buffer.alloc(4), crc = Buffer.alloc(4); header.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(body)); return Buffer.concat([header, body, crc]); }
 function icon(size) {
@@ -40,9 +41,10 @@ fs.mkdirSync(`${out}/imgs`, { recursive: true });
 fs.writeFileSync(`${out}/imgs/icon.png`, icon(72));
 fs.writeFileSync(`${out}/imgs/icon@2x.png`, icon(144));
 let notices = 'Bundled third-party runtime licenses\n';
-for (const name of ['@elgato/streamdeck', '@elgato/utils', '@streamdeck/core', 'ws']) {
+for (const name of ['@elgato/streamdeck', '@elgato/utils', '@streamdeck/core', 'ws', 'xmlchars']) {
   const filename = `node_modules/${name}/LICENSE`;
   notices += `\n=== ${name} ===\n${fs.readFileSync(filename, 'utf8')}\n`;
 }
 fs.writeFileSync(`${out}/THIRD_PARTY_NOTICES.txt`, notices);
+fs.appendFileSync(`${out}/THIRD_PARTY_NOTICES.txt`, `\n=== saxes 6.0.0 ===\n${fs.readFileSync('licenses/saxes.LICENSE', 'utf8')}\n`);
 console.log(`Built ${out}`);
