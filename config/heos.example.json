@@ -1,0 +1,21 @@
+{
+  "discovery": {
+    "searchTarget": "urn:schemas-denon-com:device:ACT-Denon:1",
+    "timeoutSeconds": 4
+  },
+  "device": {
+    "expectedModel": "Marantz MODEL M1",
+    "playerId": null,
+    "serial": null,
+    "hostOverride": null
+  },
+  "connection": {
+    "port": 1255,
+    "timeoutMilliseconds": 4000
+  },
+  "safety": {
+    "writesEnabled": false,
+    "maximumVolume": null,
+    "maximumIncreasePerAction": 1
+  }
+}

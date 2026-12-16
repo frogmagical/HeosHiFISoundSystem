@@ -1,0 +1,22 @@
+# Real environment, discovery responses and raw logs
+/config/*
+!/config/*.example.json
+/logs/*
+!/logs/.gitkeep
+*.local.*
+.env
+.env.*
+!.env.example
+*.log
+*.pcap
+*.pcapng
+# Tool output
+node_modules/
+dist/
+coverage/
+__pycache__/
+.venv/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
