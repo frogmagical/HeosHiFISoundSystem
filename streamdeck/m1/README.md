@@ -18,7 +18,7 @@ v0.3.6.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 | 本体設定 | Bass / Treble | 指定値（-5〜+5 dB）を設定 | 回転で増減、押下で0 dB |
 | 本体設定 | Direct / Bass Boost | ON/OFF切替 | – |
 | 本体設定 | Sound Mode | 選択値を設定（未選択なら順送り） | 回転で順送り |
-| 本体設定 | Digital Filter | 選択値を設定（未選択なら順送り） | 左でFILTER 1、右でFILTER 2（実機列挙順）、押下でDirect ON/OFF。タッチ表示は適用中フィルターを中央に表示 |
+| 本体設定 | Digital Filter | 選択値を設定（未選択なら順送り） | 右で順送り・左で逆送り（端で折り返し）、押下でDirect ON/OFF。タッチ表示は適用中フィルター（Direct時はDIRECT）を中央に表示 |
 
 旧volume/control/nowplayingのUUIDは維持。旧M1 Volume / M1 Controlは一覧から隠し、配置済みの操作を維持する。新規ダイヤル専用Volumeは別UUID。既存配置の移動やプロファイルの書換えはしない。
 
@@ -61,7 +61,7 @@ HEOS CLIではSpotify Connectを開始・再開できない（Spotify Connectは
 - 光デジタル、HDMI（inputs/tv）、アナログを実機が列挙。Bluetoothは列挙されず切替未対応。
 - HEOSは独立した物理入力ではない。HEOS Queueは既存HEOSキューの再開専用で、Spotify Connectへは戻らない（Spotify Connectアクションを使う）。
 - 再生/一時停止、次/前はソース依存。物理入力や一部ストリーミングでは効かない場合がある。
-- 本体設定は読み取りのみ実機で成功し、書き込みはモックでのみ確認（実機未検証）。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
+- 本体設定の読み取りは実機で成功。書き込みはDigital Filter切替とDirect切替をユーザーが実機確認（v0.3.6）、Bass/Treble・Bass Boost・Sound Modeはモックのみ。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
 - Volume Limitは読取/表示のみ。値域と意味が未確定のため変更は未対応。
 - 電源/スタンバイ、EQプリセット、Dialog Enhancer/Night Modeは制御方法が未確認のため未対応。
 - EQ等の外部変更は自動同期せず、上記の更新操作か本体設定操作後に再取得する。音量/ミュート/再生/曲情報はHEOSイベントで同期する。

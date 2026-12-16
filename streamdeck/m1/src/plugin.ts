@@ -110,9 +110,8 @@ async function changeSetting(operation: string, settings: Settings, direction?: 
     const choices = operation === 'soundMode' ? current.soundModes : current.digitalFilters;
     if (!choices.length) return false;
     const index = choices.indexOf(current[operation]);
-    // Digital Filter dial: left selects the first enumerated filter, right the second (absolute, not cycling).
-    if (operation === 'digitalFilter' && direction) { if (choices.length < 2) return false; next = choices[direction < 0 ? 0 : 1]!; if (next === current[operation]) return false; }
-    else next = direction || !settings.mode ? choices[(index + (direction && direction < 0 ? -1 : 1) + choices.length) % choices.length]! : settings.mode!;
+    // Rotation cycles through the enumerated choices with wrap-around (right: next, left: previous).
+    next = direction || !settings.mode ? choices[(index + (direction && direction < 0 ? -1 : 1) + choices.length) % choices.length]! : settings.mode!;
     if (next === current[operation]) return false;
   } else return false;
   const ok = await active.deviceSetting(operation, verify => client.set(operation, next, () => {
@@ -258,7 +257,7 @@ class M1Action extends SingletonAction<Settings> {
         const actionTitle = this.definition.legacy ? operations[operation] || operation : this.definition.name;
         // Fixed-icon keys are handed to their manifest/user image once, not on every state change.
         const fixed = instance.isKey() && !this.definition.legacy && ['volume-up', 'volume-down', 'play', 'pause', 'previous-track', 'next-track'].includes(this.definition.id);
-        const signature = JSON.stringify(fixed ? ['fixed', settings] : [this.family, settings, volume, title, artist, album, media.image_url, display, play]);
+        const signature = JSON.stringify(fixed ? ['fixed', settings] : [this.family, settings, volume, title, artist, album, media.image_url, display, play, deviceSettings?.direct]);
         if (this.rendered.get(instance.id) === signature) continue;
         try {
           if (this.family === 'nowplaying') {
@@ -278,7 +277,7 @@ class M1Action extends SingletonAction<Settings> {
           } else if (instance.isDial() && this.definition.id === 'digital-filter') {
             // Filter layout: name (attention in red) and the applied filter centred; no status line.
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
-            await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, value: state ? display : '--' });
+            await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, value: state ? (deviceSettings?.direct === true ? 'DIRECT' : display) : '--' });
           } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
           else if (instance.isKey() && !this.definition.legacy) {
             const body = this.keyBody(state, media, settingValue, display);

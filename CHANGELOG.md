@@ -2,10 +2,10 @@
 
 ## 0.3.6 — 2026-12-16
 
-- 新アクション「Spotify Connect」（キー）: Spotify Web API（Transfer Playback）で再生先を選択済みのデバイス（M1）へ切り替えて再生する。HEOS CLIではSpotify Connectを再開できないことを実機読取で確認したため（Optical切替後はHEOSキュー・履歴が空）。
+- 新アクション「Spotify Connect」（キー、実機で動作確認済み）: Spotify Web API（Transfer Playback）で再生先を選択済みのデバイス（M1）へ切り替えて再生する。HEOS CLIではSpotify Connectを再開できないことを実機読取で確認したため（Optical切替後はHEOSキュー・履歴が空）。
 - 認証はAuthorization Code + PKCE（Client Secret不要）。コールバックは127.0.0.1:47863のみで受信。Client IDとリフレッシュトークンはStream Deckのグローバル設定へ保存し、PIへは送らない。「操作を有効化」がオフの場合は実行しない。
 - Spotify Connect再生中（HEOS sid=4）はHEOS Queueを点灯させず、Spotify Connectキーを点灯する（sid値はHEOS CLI仕様に基づく）。
-- Digital Filterダイヤル: 左回転でFILTER 1、右回転でFILTER 2を選択（実機列挙順、絶対指定）、押下でDirectをON/OFF切替。タッチ表示を専用レイアウトにし、適用中のフィルターを中央に表示（下部の入力名表示を削除）。
+- Digital Filterダイヤル: 右回転で順送り・左回転で逆送り（端で折り返し）、押下でDirectをON/OFF切替。タッチ表示を専用レイアウトにし、適用中のフィルター（Direct ON時はDIRECT）を中央に表示（下部の入力名表示を削除）。
 
 ## 0.3.5 — 2026-12-16
 
