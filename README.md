@@ -1,91 +1,105 @@
 # HeosHiFISoundSystem
 
-Marantz MODEL M1とKEF LS50 Metaを中心に、Windows PCからのネットワーク制御、Stream Deck連携、状態監視、自動化を育てるプロジェクトです。
+Marantz MODEL M1専用のStream Deckプラグインを開発し、個人利用でのアンプ操作を便利にするプロジェクトです。将来はHEOS対応機器向けの汎用プラグインへの発展も検討しますが、現時点ではM1専用です（[ロードマップ](docs/roadmap.md)）。
 
-音声経路（将来: PC → USB-DDC → TOSLINK → M1 → スピーカー）と制御経路（Stream Deck → PC → LAN → M1）を分離します。DDC未接続でもネットワーク調査は可能です。
+## 現在地
 
-## 現在の到達点
+- Version: v0.3.5.0（2026-12-16、mainとGitHubは同期済み）
+- プラグインは開発者のStream Deck / Stream Deck +へ導入済みで、日常利用中です。
+- 初期の個人開発はv0.3.5.0で一区切り。次回の優先事項は [ロードマップ](docs/roadmap.md) のB節を参照してください。
 
-v0.3.1.0は、MODEL M1の日常操作をまとめた独自Stream Deckプラグインです。v0.3.0.0での導入・配置と接続は確認済みで、今回アクションの公開方式を用途別に変更しました。TypeScript・Elgato公式SDKを使い、通信をプラグイン内で処理します。別の常駐アプリやHiFi Controlは不要です。
+## 利用環境
 
-| 機能 | 状態 |
+| 項目 | 内容 |
 | --- | --- |
-| 音量0〜100・ミュート・iPhoneとの同期 | v0.2.1.0で実機確認済み。ボタン操作とダイヤル感度1〜5を追加 |
-| 入力 | 実機が列挙した光デジタル・HDMI・アナログ、現在入力表示、順送り |
-| HEOS | キュー内の現在曲または先頭曲を再開。空のキューでは実行しない |
-| 再生 | 再生・一時停止・切替・次/前・状態表示。音源による制約あり |
-| 曲情報 | 曲名・アーティスト・アルバム・アート。通常ボタン/ダイヤルに対応 |
-| 本体設定 | Bass/Treble、Direct、Bass Boost、実機が列挙するサウンドモード/フィルター。書込は模擬確認のみ |
-| 本体Volume Limit | 読み取り・表示。値域と意味が未確定のため変更は未対応。通常音量とは独立 |
-| Bluetooth切替・電源/スタンバイ | M1で使える制御方法を確定できず未対応 |
+| アンプ / スピーカー | Marantz MODEL M1 / KEF LS50 Meta |
+| PC / 操作 | Windows 11、Stream Deck / Stream Deck + |
+| 音源 | Spotify / Spotify Connect、HEOS（Apple Musicは解約済み、Spotifyへ移行済み） |
+| PC音声 | USB-DDC＋光デジタル（TOSLINK）で接続予定（DDC未着） |
 
-入力列挙と本体設定の読み取りは実機でも成功しました。新機能の実機変更試験は行っていません。現在の実機ではサウンドモードにSTEREOのみ、フィルターにFILTER_1/FILTER_2が列挙されます。詳細と既知の問題は [プラグインREADME](streamdeck/m1/README.md)、API根拠は [API調査](docs/heos-api.md)を参照してください。
+音声経路（PC → USB-DDC → 光 → M1）と制御経路（Stream Deck → PC → LAN → M1）は分離しています。
 
-v0.3.1.0で23種類の用途別アクションを直接公開しました。表示専用アクションの再生操作を取り除き、設定画面は各機能の項目だけを表示します。既存UUIDと配置は維持し、旧汎用アクションは互換用として非表示で残します。
+## 技術構成
 
-## 開発方針
+- TypeScript / Node.js、Elgato公式Stream Deck SDK
+- HEOS CLI（TCP 1255）、SSDPによる機器検出、UPnP/SOAP（本体設定・Volume Limit読取）
+- HEOSイベント購読による状態同期。MODEL M1を状態の正本とする
+- 通信はプラグイン内で完結。別途常駐アプリやHiFi Controlは不要
 
-個人利用を前提に、機能実装と基本動作・日常の操作性を優先します。KISS/YAGNIを重視し、完成済みの音量機能を不必要に再設計しません。型検査・ビルドと既存自動テストを維持し、重要な新規ロジックだけ模擬確認します。詳細な通信断・長時間耐久・機能ごとの受入を必須にせず、問題が起きたらローカルログから直します。
+## 機能（公開アクション23種類）
 
-リポジトリ編集、合理的なプロジェクト内依存追加、ビルド、パッケージ、プラグイン更新・必要なStream Deck再起動、読み取り、ローカルコミットは包括承認済みです。Push、重要なWindows設定、購入/グローバル導入、ファームウェア、危険な再生/大音量、永続設定の実機変更試験、破壊的変更は別途承認を得ます。確認事項はまとめて扱います。
+| 用途 | アクション |
+| --- | --- |
+| 音量制御 | Volume（ダイヤル）、Mute、Volume Up、Volume Down |
+| 入力制御 | Optical、HDMI、Analog、HEOS Queue、Input Selector（ダイヤル） |
+| 再生制御 | Play、Pause、Play / Pause、Previous Track、Next Track |
+| 情報表示 | Now Playing、Current Input、Volume Limit |
+| 本体設定 | Bass、Treble、Direct、Bass Boost、Sound Mode、Digital Filter |
 
-導入・使い方は [プラグインREADME](streamdeck/m1/README.md)、設計は [アーキテクチャ](docs/architecture.md)、変更履歴は [CHANGELOG](CHANGELOG.md)を参照してください。既存の調査・受入資料は履歴として保持し、現在の方針を優先します。
+旧汎用アクション（M1 Volume / M1 Control）は既存配置の互換用として非表示で残しています。
 
-## 調査の再実行
+## 操作・UI仕様（v0.3.5.0）
 
-Windows PowerShell 5.1と標準.NETを使用します。追加インストールは不要です。同じLANに接続したPCから、リポジトリルートで実行します。
+- 通常音量はHEOS値0〜100を無変換で扱い、本体Volume Limitとは独立。
+- ダイヤル回転量はticks×操作幅（1〜5）で一つの目標値へ集約し、最小送信間隔15msで送信。回転中は暫定表示し、HEOSイベントで確定。
+- Volumeダイヤルは押下でミュート切替、タッチ表示はSDK標準レイアウト$B1。
+- Bass/Trebleダイヤルは中央基準バー表示、押下で0 dBへリセット。
+- キーは背景透過・白線画アイコン。名称・現在値はStream Deckのタイトルに表示。状態連動表示（ミュート、再生状態、選択入力、ON/OFF、設定値等）。
+- 状態連動キーはカスタムアイコンへ切替可能。固定アイコンのキーはmanifest標準またはユーザー設定アイコンを表示。
+- Property Inspectorは必要項目のみ。アクション固有設定は変更時に自動保存、共通の接続設定は折りたたみ内で保存。
+- 起動・導入・保存・再接続ではアンプを操作しない。既存UUIDと配置の互換性を維持。
 
-```powershell
-.\scripts\Test-HeosConnection.ps1
-```
+## 検証状況
 
-デフォルトゲートウェイを持つIPv4インターフェースからSSDPを送信します。VPNや複数NIC環境では `-LocalAddress '<PCのLAN側IPv4>'` で明示できます。SSDPが通らない場合のみ `-DeviceAddress '<確認済みの機器アドレス>'` を一時指定します。スクリプトは常にSSDPを試行し、明示アドレスがあれば問い合わせ先を置き換えます。
+| 区分 | 内容 |
+| --- | --- |
+| 実機動作確認済み | M1検出・照合・接続、音量0〜100とミュートの操作、iPhone等の外部操作との同期（v0.2.1）、入力一覧と本体設定の読み取り、Stream Deck再起動後の設定保持 |
+| 日常操作でユーザー確認 | ダイヤル応答性（v0.3.2）、ダイヤルUI（v0.3.3）、キーアイコンの透過・状態連動表示（v0.3.4、配置したキーの範囲）、v0.3.5設定画面の初見確認 |
+| 自動テスト・模擬試験のみ | 本体設定の書き込み（Bass/Treble、Direct、Bass Boost、Sound Mode、Digital Filter）、通信断・再接続時の操作破棄と非再送 |
+| 未検証 | Spotify Connect再生時のHEOS Queue点灯判定、v0.3.5設定画面の継続的な使用感、長時間耐久 |
 
-機種名は実機応答の `Marantz MODEL M1` と完全一致で検証します。候補が複数の場合は `-PlayerId '<実測値>' -ExpectedSerial '<実測値>'` で絞り込んでください。機器アドレスがCLI接続先と異なるプレーヤーが返る場合もあるため、将来の書き込みではシリアル番号を必須にします。
+本体設定の書き込みは実機での動作を保証していません。
 
-結果は `logs/heos-assessment.local.json` に上書き保存されます。IP、シリアル、機器名、サービス利用者名、楽曲情報を含み得るため非公開扱いです。成功セッションが1件以上なら終了コード0、それ以外は1です。各セッションの `Successful` と `Commands` で部分的失敗も確認してください。機器が検出されない場合、LAN接続・VPN・マルチキャスト経路を確認します。スクリプトはファイアウォールやWindows設定を変更しません。
+## 資料
 
-`config/heos.example.json` を `config/heos.local.json` にコピーして実環境値を設定します。接続テストはJSONを読み込まず引数を使い、イベントモニターはJSON内のモデルとシリアル・接続/検出設定を読みます。このテンプレートは観測用で、プラグインの設定はStream Deck内に別途保存します。本体Volume Limitはどちらの設定にも含めません。
-
-## イベント観測
-
-PowerShellと既存Node.jsの標準機能を使用します。ローカル設定の `device.serial` が必須です。
-
-```powershell
-.\scripts\Watch-HeosEvents.ps1 -DurationSeconds 300
-```
-
-ready後にiPhoneで操作すると、通知と再取得した状態をGit除外のJSONLへ記録します。終了はコンソールに `stop` を入力します。イベント購読、heartbeat、読み取り以外のコマンドは拒否します。電源状態は不明値のまま保持します。入力切り替え時の `unknown` は不明な再生状態として扱います。詳しい実測範囲と再実行方法は [イベント検証](docs/heos-events.md)を参照してください。
+- 導入・操作・既知の制約: [プラグインREADME](streamdeck/m1/README.md)
+- 開発指示: [AGENTS.md](AGENTS.md)（Claude Codeは [CLAUDE.md](CLAUDE.md) から参照）
+- 残作業・将来構想: [ロードマップ](docs/roadmap.md)
+- 変更履歴: [CHANGELOG](CHANGELOG.md)
+- 設計・調査（履歴を含む）: [アーキテクチャ](docs/architecture.md)、[HEOS API](docs/heos-api.md)、[イベント](docs/heos-events.md)、[状態管理](docs/state-management.md)、[音量モデル](docs/m1-volume-model.md)、[実機調査](docs/heos-assessment.md)、[方式比較](docs/implementation-options.md)、[HiFi Control評価](docs/hificontrol-assessment.md)、[MVP設計](docs/streamdeck-mvp.md)、[実機受入記録](docs/m1-acceptance.md)
 
 ## 構成
 
 | パス | 責務 |
 | --- | --- |
-| `docs/` | アーキテクチャ、仕様と実測の区別、判断、ロードマップ |
-| `src/` | 再利用可能な通信・検出モジュール |
-| `scripts/` | 人が実行する調査・保守の入口 |
+| `streamdeck/m1/` | プラグイン本体（ソース、manifest、設定画面、ビルド、テスト） |
+| `src/` | 調査スクリプト用の共通通信・検出モジュール |
+| `scripts/` | 調査・観測・一括検証の入口 |
+| `tests/` | 実機に依存しない共通通信テスト |
+| `docs/` | 設計、調査、ロードマップ |
 | `config/` | 公開テンプレートとGit除外の実環境設定 |
-| `streamdeck/` | 独自プラグイン、型検査/ビルド/パッケージ、SDK模擬テスト、連携資料 |
-| `tests/` | 実機に依存しない通信テスト |
 | `logs/` | Git除外の生ログ・調査結果 |
 
-## 検証
-
-インストール済みのNode.js 24とWindows PowerShellを使用し、依存パッケージなしでローカル模擬サーバーを起動します。アンプには接続しません。
+## 検証コマンド
 
 ```powershell
+# プラグイン（streamdeck/m1）: 型検査・ビルド・テスト・公式検証・パッケージ
+npm test; npm run validate; npm run pack
+# 共通通信テスト（ルート）
 node --test tests/heos-events.test.cjs tests/heos-readonly.test.cjs
-git diff --check
+# 一括
+.\scripts\Test-M1Plugin.ps1
 ```
 
-独自プラグインは `streamdeck/m1` で `npm test`、`npm run validate`、`npm run pack` を実行します。承認済み開発依存をプロジェクト内へ導入し、グローバル導入は不要です。成果物はGit除外の `streamdeck/m1/dist/` に生成されます。
+すべてローカルの模擬サーバーで動き、アンプには接続しません。
 
-全回帰・型検査・ビルド・パッケージ内容の確認をまとめて行う場合は、ルートで `.\scripts\Test-M1Plugin.ps1` を実行します。[実機受入記録](docs/m1-acceptance.md)は音量機能の確認履歴です。今後の機能追加の必須手順ではありません。
+## 調査・観測スクリプト
 
-詳細は [実機調査](docs/heos-assessment.md)、[API](docs/heos-api.md)、[設計](docs/architecture.md)、[Stream Deck比較](streamdeck/README.md)、[ロードマップ](docs/roadmap.md)を参照してください。
+- `.\scripts\Test-HeosConnection.ps1`: SSDP検出とHEOS読み取り。VPNや複数NICでは `-LocalAddress`、候補が複数なら `-PlayerId` / `-ExpectedSerial` で絞り込む。結果は `logs/heos-assessment.local.json`（非公開）。
+- `.\scripts\Watch-HeosEvents.ps1 -DurationSeconds 300`: イベント観測。`config/heos.example.json` を `config/heos.local.json` へコピーし `device.serial` を設定して使う。読み取り以外のコマンドは拒否する。
 
-Phase 3の成果は [イベント](docs/heos-events.md)、[状態管理](docs/state-management.md)、[HiFi Control評価](docs/hificontrol-assessment.md)、[A/B/C方式比較と推奨](docs/implementation-options.md)にまとめています。
+詳細は [実機調査](docs/heos-assessment.md)、[イベント](docs/heos-events.md)。
 
 ## Git運用
 
-ソース・設計・テスト・テンプレートのみ管理します。実IP、MAC、シリアル、認証情報、トークン、個人情報、環境設定、生ログはコミットしません。Conventional Commitsを基本とし、既存変更を破棄せず、force pushは禁止します。Pushにはユーザー承認が必要です。ライセンスは未選定です。
+ソース・設計・テスト・テンプレートのみ管理します。実IP、MAC、シリアル、認証情報、個人情報、ローカル設定、生ログはコミットしません。Conventional Commits、force push禁止、Pushはユーザー承認後のみ。ソースはGitHubで公開していますが、ライセンスは未選定であり、第三者への利用・再配布は許諾していません。

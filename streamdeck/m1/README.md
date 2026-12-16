@@ -1,55 +1,94 @@
 # MODEL M1 Stream Deckプラグイン
 
-v0.3.1.0。個人利用の機能実装を優先する。既存音量機能を維持し、入力・再生・楽曲情報・利用可能な本体設定を追加した。HEOS TCPと任意利用のUPnPはSDKのNodeプロセス内で動く。追加の常駐アプリは不要。
+v0.3.5.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPをSDKのNodeプロセス内で処理し、追加の常駐アプリは不要。
 
-## アクション
+## アクション（23種類）
 
-| 用途 | 公開アクション | 対応 |
-| --- | --- | --- |
-| 音量 | Volume | ダイヤル回転で増減（ticks×操作幅、集約送信）、押下でミュート |
-| 音量 | Mute / Volume Up / Volume Down | キー |
-| 入力 | Optical / HDMI / Analog / HEOS Queue | キー。HEOS Queueは既存キュー再開 |
-| 入力 | Input Selector | ダイヤル回転で入力順送り/逆送り |
-| 再生 | Play / Pause / Play-Pause / Previous Track / Next Track | キー。アクション一覧では切替は「Play / Pause」 |
-| 表示 | Now Playing / Current Input / Volume Limit | キー・ダイヤル。表示専用、回転/押下/タッチの制御なし |
-| 本体設定 | Bass / Treble / Sound Mode / Digital Filter | キー・ダイヤル。Bass/Trebleダイヤルは押下で0 dB |
-| 本体設定 | Direct / Bass Boost | キー |
+| 用途 | アクション | キー | ダイヤル |
+| --- | --- | --- | --- |
+| 音量 | Volume | – | 回転で増減（ticks×操作幅）、押下でミュート切替 |
+| 音量 | Mute | ミュート切替 | – |
+| 音量 | Volume Up / Volume Down | 操作幅分の増減 | – |
+| 入力 | Optical / HDMI / Analog | 入力切替 | – |
+| 入力 | HEOS Queue | キュー内の現在曲、なければ先頭曲を再生（空なら実行しない） | – |
+| 入力 | Input Selector | – | 回転で入力を順送り/逆送り |
+| 再生 | Play、Pause、Play / Pause、Previous Track、Next Track | 再生操作 | – |
+| 表示 | Now Playing / Current Input / Volume Limit | 表示専用 | 表示専用 |
+| 本体設定 | Bass / Treble | 指定値（-5〜+5 dB）を設定 | 回転で増減、押下で0 dB |
+| 本体設定 | Direct / Bass Boost | ON/OFF切替 | – |
+| 本体設定 | Sound Mode / Digital Filter | 選択値を設定（未選択なら順送り） | 回転で順送り |
 
-アクション一覧から用途別に直接配置する。各機能に簡易文字アイコンがあり、操作種別を選ぶ必要はない。接続先と操作有効は共有する。Property Inspectorは該当機能の設定だけを表示し、キーのBass/Trebleは指定値、ダイヤルは増減幅、キーのモード操作は選択値を設定する。アクション固有設定は変更時に自動保存し、共通の接続設定は「接続設定」を開いて保存する。保存ではアンプへ変更を送らない。
+旧volume/control/nowplayingのUUIDは維持。旧M1 Volume / M1 Controlは一覧から隠し、配置済みの操作を維持する。新規ダイヤル専用Volumeは別UUID。既存配置の移動やプロファイルの書換えはしない。
 
-旧volume/control/nowplayingのUUIDは維持。旧M1 Volume / Muteと汎用M1 Controlは一覧から隠して配置済みの操作を維持する。旧Volumeはキーにも置けたため、新規ダイヤル専用Volumeには別UUIDを使用する。Now Playingは既存UUIDのまま表示専用へ変更し、従来の再生/曲送り操作は個別の再生アクションへ配置する。既存配置の移動やプロファイルの書換えはしない。
+## 操作と表示
 
-キーのアイコンは透過背景の線画で文字を含まず、名称・現在値はStream Deckのタイトルで表示する。状態連動キー（ミュート、再生/一時停止、入力、設定値等）は実機状態で描き替え、それ以外はmanifestかStream Deckで設定したアイコンを表示する。状態連動キーでも、PIの「カスタムアイコンを使う」をオンにすると動的表示を止めてユーザー設定のアイコンとタイトルを使う。
+- 通常音量はHEOS値0〜100を無変換で扱い、本体Volume Limitとは独立。
+- ダイヤル回転はticks×操作幅（1〜5）で一つの目標値へ集約し、最初の送信は即時、以降は最小15ms間隔で送る。1回の書き込みの上昇は最大+10で、残りは次回へ持ち越す。
+- 回転中は目標値を暫定表示し、set_volume後のHEOSイベントで確定する（前後のget_volumeは行わない）。通知が1.5秒届かない場合、外部操作、切断時は暫定値を破棄して機器状態を表示する。切断中の操作は破棄し、再送しない。
+- Volumeのタッチ表示はSDK標準レイアウト$B1。Bass/Trebleは同じ配置の独自レイアウトで、中央基準バーを表示する。未接続・操作無効はタイトルを赤で表示。
+- Bass/Trebleダイヤルの回転は120msで集約して書き込む。
 
-表示する本体設定は配置時/接続後に読み取る。外部変更を再取得したい場合はPIの更新ボタン（接続設定内の「本体状態を読む」）を使う。Volume Limitは読み取りだけで、通常音量0〜100とは独立。EQ等の書込は引き続き実機未検証。Input SelectorやSound Mode/Digital Filterダイヤルの押下には操作を割り当てない。
+## アイコン
 
-Volumeダイヤルは回転中の目標音量を暫定表示し、set_volume後のHEOSイベントで確定する（前後のget_volumeは行わない）。通知が1.5秒届かない場合・外部操作・切断時は暫定値を破棄して機器状態を表示する。
+- キーは背景透過・白線画のSVG。アイコンは文字を含まず、名称・現在値はStream Deckのタイトル（下揃え）で表示する。
+- 状態連動キー: Mute（ミュート時は赤×）、Play / Pause（次の操作を表示）、入力（選択中は白、他はグレー）、HEOS Queue（キュー項目の再生中だけ白）、Direct / Bass Boost（ON白 / OFFグレー）、Bass / Treble / Sound Mode / Digital Filter / Volume Limit / Current Input（現在値をタイトルに表示）、Now Playing（アート優先、なければ曲名）。
+- 固定アイコンのキー（音量±、再生、一時停止、曲送り）は描画せず、manifest標準またはユーザー設定のアイコン・タイトルを表示する。
+- 状態連動キーで「カスタムアイコン」をオンにすると、動的表示を止めてユーザー設定のアイコンとタイトルを使う。表示中はプラグインの描画がユーザー設定より優先されるため、どちらかを選ぶ方式。
 
-## 対応範囲・既知の問題
+## 設定画面（Property Inspector）
 
-- 光デジタル、HDMI（inputs/tv）、アナログを実機が列挙。Bluetoothは列挙されず、切替未対応。
-- HEOSは独立した物理入力ではない。「HEOSキュー再開」はキュー内の現在曲、なければ先頭曲を再生する。空のキューではHEOSアプリから曲を選ぶ。任意の直前サービスへ戻る機能ではない。
-- 再生/一時停止、次/前はソース依存。物理入力や一部ストリーミングでは対応しない場合がある。
-- 本体設定はBass/Treble（-5〜+5 dB）、Direct、Bass Boost、列挙済みサウンドモード/フィルターを実装。読み取りは実機成功、変更はモックのみ。現在の機器が列挙したサウンドモードはSTEREOのみ。Virtual等を推測して送らない。
-- Volume Limitは読取/表示のみ。SCPDはui1だが許容範囲・実際の意味が確定せず、設定変更は未対応。通常音量操作の前提にしない。
-- 電源/スタンバイはM1固有の確実なコマンドを確認できず未対応。ampPowerやrebootをスタンバイの代用にしない。EQプリセット、Dialog/Night Modeも変更方法の検証が不足しているため未対応。
-- EQ等の外部変更は「入力・本体状態を読む」または本体設定操作後に再取得する。音量/ミュート/再生/曲情報はHEOSイベントと既存の補助読取で同期する。
-- 外部操作との競合や切断中の操作は破棄する。入力切替中は一時的に確認中表示になる。高速回転は全tickを実行せずまとめる。
-- アートがない/取得失敗の場合は標準画像。機器が返す画像URLを取得するため、音源によってインターネット接続が必要。通信を音量機能の前提にしない。
-- 小さいボタンの曲情報は文字数を制限する。完全なUI調整・長時間耐久・詳細な通信断試験は今回の対象外。
+- アクションごとに必要な項目だけを表示する: 操作幅スライダー（Volume、Volume Up/Down、Bass/Trebleダイヤル）、設定値スライダー（Bass/Trebleキー）、モード選択（Sound Mode/Digital Filterキー）、カスタムアイコン（状態連動キー）。項目のないアクションは接続設定だけを表示する。
+- アクション固有設定は変更時に自動保存する。この保存は設定の書込みだけで、再接続やアンプへのコマンド送信はしない。
+- 共通の接続設定（PCのLAN IPv4、M1の検出と選択、シリアル番号、操作の有効化）は折りたたみの「接続設定」に集約し、全アクションで共有する。「保存」ボタンで保存する。未設定時は自動で開き、見出しに未設定・未接続・操作無効を表示する。
+- 本体設定は配置時・接続後に読み取る。外部変更を再取得するときは、モード/入力選択行の「更新」または接続設定内の「本体状態を読む」を使う。
 
-## ビルド・導入
+## 対応範囲・既知の制約
 
-承認済みのプロジェクト内依存を使用する。UPnP XML解析にsaxes 6.0.0とxmlcharsを追加。グローバル導入は不要。
+- 光デジタル、HDMI（inputs/tv）、アナログを実機が列挙。Bluetoothは列挙されず切替未対応。
+- HEOSは独立した物理入力ではない。HEOS Queueは任意の直前サービスへ戻る機能ではない。Spotify Connect再生時にHEOS Queueが点灯するかは未確認。
+- 再生/一時停止、次/前はソース依存。物理入力や一部ストリーミングでは効かない場合がある。
+- 本体設定は読み取りのみ実機で成功し、書き込みはモックでのみ確認（実機未検証）。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
+- Volume Limitは読取/表示のみ。値域と意味が未確定のため変更は未対応。
+- 電源/スタンバイ、EQプリセット、Dialog Enhancer/Night Modeは制御方法が未確認のため未対応。
+- EQ等の外部変更は自動同期せず、上記の更新操作か本体設定操作後に再取得する。音量/ミュート/再生/曲情報はHEOSイベントで同期する。
+- アートは機器が返すURLから取得するため、音源によってはインターネット接続が必要。
 
-このディレクトリで npm ci（依存未導入時）、npm test、npm run validate、npm run pack を実行する。npm testは型検査・設定画面JS構文検査・ビルドを含む。テストはローカルの模擬HEOS/SOAP/Stream Deckで動く。共通HEOS試験はルートで node --test tests/heos-events.test.cjs tests/heos-readonly.test.cjs。全体をまとめる場合は scripts/Test-M1Plugin.ps1 を使用する。
+## ビルド・パッケージ
 
-生成物は dist/com.frogmagical.heosm1.streamDeckPlugin。標準関連付けで開き、Stream Deckの更新ダイアログが表示されれば「はい」を選ぶ。通常ボタン/ダイヤルへ上記アクションを配置する。起動・更新・保存・再接続ではアンプを操作しない。実機の永続設定変更や再生を伴う一括確認は承認範囲内で行う。
+このディレクトリで実行する。依存はプロジェクト内のみ（グローバル導入不要）。
 
-## 障害ログ
+```powershell
+npm ci            # 依存未導入時
+npm test          # 型検査・設定画面JS構文検査・ビルド・テスト（模擬HEOS/SOAP/Stream Deck）
+npm run validate  # 公式CLIでの検証
+npm run pack      # dist/com.frogmagical.heosm1.streamDeckPlugin を生成
+```
 
-公式SDKのローカルログを使用する。最新は %APPDATA%/Elgato/StreamDeck/Plugins/com.frogmagical.heosm1.sdPlugin/logs/com.frogmagical.heosm1.0.log。SDKが自動ローテーションする。
+ビルド結果は `dist/com.frogmagical.heosm1.sdPlugin/`。アイコンSVGは `src/icons.ts` からビルド時に生成する。
 
-日時、発生箇所、エラー内容、関連コマンド、可能ならスタックを記録する。HEOSの対象ID/アドレスは可能な範囲で伏せるが、スタックや画像URL等にローカル情報が含まれ得るためログは公開しない。障害があれば発生時刻と操作内容を添えて調査する。独自の監視基盤は設けない。
+新しいアイコン・レイアウト等のファイルを追加したときは `plugin/.sdignore` のホワイトリスト（`!` 行）へ追加する。漏れるとフォルダコピーでは動いてもパッケージから欠落する（v0.3.2で `layouts/level.json` が欠落した）。validateが失敗しないことと、`.streamDeckPlugin`（zip）の中身を確認する。
 
-ソースと設定テンプレートだけをGit管理し、dist、node_modules、実機情報、設定、生ログを除外する。第三者ライセンスはパッケージのTHIRD_PARTY_NOTICES.txtへ含める。
+## 導入・更新
+
+初回導入は `dist/com.frogmagical.heosm1.streamDeckPlugin` を開き、Stream Deckのダイアログで導入する。
+
+開発中の更新は、ダイアログを避けて次の手順で行っている（PowerShell、`streamdeck/m1` で実行）。
+
+```powershell
+Get-Process StreamDeck -ErrorAction SilentlyContinue | Stop-Process -Force
+$dst = "$env:APPDATA\Elgato\StreamDeck\Plugins\com.frogmagical.heosm1.sdPlugin"
+Copy-Item -Path "dist\com.frogmagical.heosm1.sdPlugin\*" -Destination $dst -Recurse -Force
+Start-Process "C:\Program Files\Elgato\StreamDeck\StreamDeck.exe"
+```
+
+コピーは古いファイルを削除しない。ファイルの改名・削除（旧PNGアイコン、廃止レイアウト等）があった場合は、インストール先から該当ファイルを手動で削除する。フォルダコピーは `.sdignore` を通らないため、パッケージの検証は別途 `npm run validate` / `npm run pack` で行う。
+
+起動・導入・保存・再接続ではアンプを操作しない。
+
+## ログ
+
+公式SDKのローカルログを使う: `%APPDATA%\Elgato\StreamDeck\Plugins\com.frogmagical.heosm1.sdPlugin\logs\com.frogmagical.heosm1.0.log`（SDKが自動ローテーション）。接続成功時は `"connection":"ready"` が記録される。WARN/ERRORを確認し、発生時刻と操作内容を添えて調査する。
+
+ログには日時、発生箇所、エラー内容、関連コマンド、可能ならスタックを記録する。ローカル情報が含まれ得るためログは公開・コミットしない。
+
+第三者ライセンスはパッケージの THIRD_PARTY_NOTICES.txt に含める。
