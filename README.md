@@ -6,7 +6,7 @@ Marantz MODEL M1とKEF LS50 Metaを中心に、Windows PCからのネットワ�
 
 ## 現在の到達点
 
-2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。音量/ミュート、上限、外部通知反映、復旧、設定保存を実装し、型検査・公式パッケージ化と合計39件の自動テストが成功しています。新プラグインの実環境導入・実機操作は未実施です。
+2026-12-16、Phase 3までのHEOS実測を継承し、Phase 4でMODEL M1専用の独自Stream DeckプラグインMVPを開発しました。TypeScriptと公式SDKを使い、HEOS通信をプラグイン内に内包します。HiFi Controlの購入・導入は行いません。音量/ミュート、上限、外部通知反映、復旧、設定保存を実装し、v0.1.1.0で型検査・公式パッケージ化と合計43件の自動テストが成功しています。新プラグインの実環境導入・実機操作は未実施です。
 
 開発・導入前の確認は [プラグインREADME](streamdeck/m1/README.md)、採用方式と検証境界は [Phase 4設計](docs/streamdeck-mvp.md)を参照してください。従来の調査スクリプトは引き続き観測専用です。
 
@@ -58,6 +58,8 @@ git diff --check
 ```
 
 独自プラグインは `streamdeck/m1` で `npm test`、`npm run validate`、`npm run pack` を実行します。承認済み開発依存をプロジェクト内へ導入し、グローバル導入は不要です。成果物はGit除外の `streamdeck/m1/dist/` に生成されます。
+
+全回帰・型検査・ビルド・パッケージ内容の確認をまとめて行う場合は、ルートで `.\scripts\Test-M1Plugin.ps1` を実行します。[実機受入手順](docs/m1-acceptance.md)には、帰席後の承認・上限設定と未実施の試験項目をまとめています。
 
 詳細は [実機調査](docs/heos-assessment.md)、[API](docs/heos-api.md)、[設計](docs/architecture.md)、[Stream Deck比較](streamdeck/README.md)、[ロードマップ](docs/roadmap.md)を参照してください。
 

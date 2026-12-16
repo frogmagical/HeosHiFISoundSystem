@@ -5,6 +5,12 @@ import { deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 process.chdir(root);
+const metadata = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+const locked = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+const manifest = JSON.parse(fs.readFileSync('plugin/manifest.json', 'utf8'));
+if (locked.version !== metadata.version || locked.packages[''].version !== metadata.version || manifest.Version !== `${metadata.version}.0`) {
+  throw new Error('package.json, lockfile and manifest versions must agree');
+}
 const out = 'dist/com.frogmagical.heosm1.sdPlugin';
 fs.mkdirSync(out, { recursive: true });
 for (const file of ['.sdignore', 'manifest.json', 'layouts/volume.json', 'ui/index.html', 'ui/inspector.js']) {
