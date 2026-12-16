@@ -18,7 +18,7 @@ export class Session extends EventEmitter {
 }
 export interface ObserverOptions {
   serial: string; model?: string; port?: number; timeoutMs?: number;
-  heartbeatMs?: number; pollMs?: number; backoffMs?: number; maxBackoffMs?: number;
+  heartbeatMs?: number; pollMs?: number; backoffMs?: number; maxBackoffMs?: number; stableResetMs?: number;
   resolve: (signal: AbortSignal) => Promise<string[]>;
   createSession?: (options: SessionOptions) => Session;
   record?: (type: string, data: unknown) => void;

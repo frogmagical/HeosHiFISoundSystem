@@ -202,3 +202,26 @@ test('M1 input transition unknown is an observation, not a disconnect or guessed
   assert.equal(observer.state.amplifier.playStateRaw, 'play');
   assert.equal(f.connections(), 1);
 });
+
+test('repeated disconnects after ready increase backoff rather than resetting it', async t => {
+  const f = await fixture(t, ({ socket, uri }) => {
+    if (uri === 'browse/get_music_sources') setTimeout(() => socket.destroy(), 40);
+  });
+  const { observer, records } = await observing(t, f, { backoffMs: 20, maxBackoffMs: 80, stableResetMs: 60000, pollMs: 1000 });
+  await until(() => records.filter(r => r.type === 'backoff').length >= 3);
+  assert.ok(observer.metrics.ready >= 3);
+  const waits = records.filter(r => r.type === 'backoff').slice(0, 3).map(r => r.data.milliseconds);
+  assert.ok(waits[0] >= 16 && waits[0] <= 20);
+  assert.ok(waits[1] >= 32 && waits[1] <= 40);
+  assert.ok(waits[2] >= 64 && waits[2] <= 80);
+});
+
+test('a stable ready connection resets the retry backoff', async t => {
+  const f = await fixture(t, ({ socket, uri }) => {
+    if (uri === 'browse/get_music_sources') setTimeout(() => socket.destroy(), 80);
+  });
+  const { records } = await observing(t, f, { backoffMs: 20, maxBackoffMs: 80, stableResetMs: 25, pollMs: 1000 });
+  await until(() => records.filter(r => r.type === 'backoff').length >= 2);
+  const waits = records.filter(r => r.type === 'backoff').slice(0, 2).map(r => r.data.milliseconds);
+  assert.ok(waits.every(ms => ms >= 16 && ms <= 20));
+});

@@ -143,7 +143,7 @@ class Session extends EventEmitter {
 class Observer extends EventEmitter {
   constructor(options) {
     super();
-    this.options = { timeoutMs: 4000, heartbeatMs: 30000, pollMs: 60000, backoffMs: 1000, maxBackoffMs: 30000, ...options };
+    this.options = { timeoutMs: 4000, heartbeatMs: 30000, pollMs: 60000, backoffMs: 1000, maxBackoffMs: 30000, stableResetMs: 30000, ...options };
     if (!this.options.serial) throw new Error('Expected serial is required');
     this.state = { connection: 'disconnected', generation: 0, stale: true, amplifier: { power: null, input: null }, observedAt: {} };
     this.record = options.record || (() => {});
@@ -262,7 +262,11 @@ class Observer extends EventEmitter {
         const abort = () => session.close();
         this.session = session;
         let subscribed = false;
-        const onLost = () => { this.state.stale = true; this.status('disconnected'); };
+        let readySince = null;
+        const onLost = () => {
+          if (readySince !== null && performance.now() - readySince >= this.options.stableResetMs) failures = 0;
+          this.state.stale = true; this.status('disconnected');
+        };
         session.on('lost', onLost);
         signal.addEventListener('abort', abort, { once: true });
         try {
@@ -281,8 +285,7 @@ class Observer extends EventEmitter {
           subscribed = true;
           await this.reconcile(session);
           this.status(this.state.stale ? 'synchronizing' : 'ready');
-          if (!this.state.stale) this.metrics.ready++;
-          failures = 0;
+          if (!this.state.stale) { this.metrics.ready++; readySince = performance.now(); }
           let lastBeat = Date.now(), lastPoll = Date.now();
           while (!signal.aborted && !session.closed) {
             await delay(100, undefined, { signal }).catch(() => {});
@@ -295,7 +298,10 @@ class Observer extends EventEmitter {
             if (this.dirty || Date.now() - lastPoll >= this.options.pollMs) {
               await this.reconcile(session);
               lastPoll = Date.now();
-              if (!this.state.stale && this.state.connection !== 'ready') { this.status('ready'); this.metrics.ready++; }
+              if (!this.state.stale && this.state.connection !== 'ready') {
+                this.status('ready'); this.metrics.ready++;
+                readySince ??= performance.now();
+              }
             }
           }
         } catch (error) {

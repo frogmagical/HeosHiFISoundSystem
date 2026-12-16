@@ -45,12 +45,13 @@ class ControlSession extends Session {
   override permits(uri: string) { return super.permits(uri) || writePattern.test(uri); }
   override beforeSend(uri: string) { if (writePattern.test(uri)) this.guard(uri, this); }
 }
-type Ticket = { session: Session; generation: number; pid: string; kind: 'volume' | 'mute' };
+type Ticket = { session: Session; generation: number; epoch: number; pid: string; kind: 'volume' | 'mute'; uri: string; consumed: boolean };
 export class M1Controller extends EventEmitter {
   readonly observer: Observer;
   readonly config: Config;
   readonly abort = new AbortController();
   private ticket: Ticket | null = null;
+  private intentEpoch = 0;
   private pending = 0;
   private busy = false;
   private timer?: ReturnType<typeof setTimeout>;
@@ -69,7 +70,10 @@ export class M1Controller extends EventEmitter {
       createSession: opts => new ControlSession(opts, (uri, session) => this.authorize(uri, session))
     });
     this.observer.on('state', (state: State) => {
-      if (state.stale || state.connection !== 'ready') { this.pending = 0; clearTimeout(this.timer); this.timer = undefined; }
+      if (state.stale || state.connection !== 'ready') {
+        this.intentEpoch++;
+        this.pending = 0; clearTimeout(this.timer); this.timer = undefined;
+      }
       this.emit('state', state);
     });
   }
@@ -94,7 +98,7 @@ export class M1Controller extends EventEmitter {
   private authorize(uri: string, session: Session) {
     const state = this.writable(), ticket = this.ticket;
     const [command, query] = uri.split('?'), fields = parameters(query);
-    if (!ticket || ticket.session !== session || this.observer.session !== session || ticket.generation !== state.generation || ticket.pid !== this.observer.pid || fields.pid !== ticket.pid) throw new Error('失効した操作要求');
+    if (!ticket || ticket.consumed || ticket.uri !== uri || ticket.epoch !== this.intentEpoch || ticket.session !== session || this.observer.session !== session || ticket.generation !== state.generation || ticket.pid !== this.observer.pid || fields.pid !== ticket.pid) throw new Error('失効した操作要求');
     this.fresh(state, 'volume');
     const volume = state.amplifier.volume;
     if (!Number.isInteger(volume) || Number(volume) < 0 || Number(volume) > 100) throw new Error('音量不明');
@@ -106,13 +110,14 @@ export class M1Controller extends EventEmitter {
       if (ticket.kind !== 'mute' || !['on', 'off'].includes(state.amplifier.mute || '')) throw new Error('ミュート状態不明');
       if (fields.state === 'off' && Number(volume) > this.config.maximumVolume!) throw new Error('上限超過時の解除禁止');
     }
+    ticket.consumed = true;
   }
   private async read(field: 'volume' | 'mute', ticket: Ticket) {
-    if (this.observer.session !== ticket.session || this.observer.state.generation !== ticket.generation) throw new Error('接続変更');
+    if (ticket.epoch !== this.intentEpoch || this.observer.session !== ticket.session || this.observer.state.generation !== ticket.generation) throw new Error('操作要求の失効または接続変更');
     const revision = this.observer.eventRevision;
     const response = await ticket.session.command(`player/get_${field}?pid=${ticket.pid}`);
     this.ready();
-    if (this.observer.state.generation !== ticket.generation || this.observer.session !== ticket.session) throw new Error('接続変更');
+    if (ticket.epoch !== this.intentEpoch || this.observer.state.generation !== ticket.generation || this.observer.session !== ticket.session) throw new Error('操作要求の失効または接続変更');
     // An external event crossing the read is retained; never overwrite it with a potentially older reply.
     if (this.observer.eventRevision !== revision) throw new Error('外部操作と競合、操作を破棄');
     const p = parameters(response.heos.message);
@@ -145,11 +150,11 @@ export class M1Controller extends EventEmitter {
     const delta = this.pending; this.pending = 0;
     const session = this.observer.session;
     const generation = this.observer.state.generation;
-    let sent = false;
+    let ticket: Ticket | null = null;
     try {
       this.writable();
       if (!session || !this.observer.pid) throw new Error('未接続');
-      const ticket: Ticket = { session, generation, pid: this.observer.pid, kind };
+      ticket = { session, generation, epoch: this.intentEpoch, pid: this.observer.pid, kind, uri: '', consumed: false };
       await this.read('volume', ticket);
       if (kind === 'mute') await this.read('mute', ticket);
       const state = this.writable();
@@ -162,9 +167,9 @@ export class M1Controller extends EventEmitter {
         if (next === current) return false;
         uri = `player/set_volume?pid=${ticket.pid}&level=${next}`;
       } else uri = `player/set_mute?pid=${ticket.pid}&state=${state.amplifier.mute === 'on' ? 'off' : 'on'}`;
+      ticket.uri = uri;
       this.ticket = ticket;
       this.lastSend = Date.now();
-      sent = true;
       await session.command(uri);
       this.ticket = null;
       await this.read(kind, ticket);
@@ -172,7 +177,7 @@ export class M1Controller extends EventEmitter {
     } catch {
       this.pending = 0;
       // Never retry a write. If its outcome is uncertain, reconnect and observe from scratch.
-      if (sent && this.observer.session === session) session?.close();
+      if (ticket?.consumed && this.observer.session === session) session?.close();
       return false;
     } finally {
       this.ticket = null; this.busy = false;

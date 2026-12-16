@@ -133,6 +133,8 @@ test('unmute is rejected above the configured maximum', async t => {
   const f = await fixture(t); f.device.volume = 50; f.device.mute = 'on';
   const c = await controller(t, f);
   assert.equal(await c.toggleMute(), false); assert.equal(f.writes.length, 0);
+  assert.equal(c.snapshot().connection, 'ready');
+  assert.equal(c.snapshot().generation, 1);
 });
 test('external transition crossing preflight read drops the intended adjustment', async t => {
   let volumeReads = 0;
@@ -192,4 +194,37 @@ test('the send-time guard rechecks an external change after preflight', async t 
   };
   c.rotate(1); await sleep(350);
   assert.equal(f.writes.length, 0);
+});
+
+test('a complete resynchronization on the same socket invalidates an in-flight intent', async t => {
+  let active, reads = 0;
+  const f = await fixture(t, ({ socket, name, response }) => {
+    if (name === 'player/get_volume' && ++reads === 2) {
+      active.observer.state.stale = true; active.observer.publish();
+      active.observer.state.stale = false; active.observer.publish();
+      response(socket, name, 'pid=-123&level=10');
+      return true;
+    }
+  });
+  active = await controller(t, f);
+  const generation = active.snapshot().generation;
+  active.rotate(1); await sleep(350);
+  assert.equal(active.snapshot().generation, generation);
+  assert.equal(f.writes.length, 0);
+});
+
+test('a send permission is bound to one exact command and consumed once', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  const session = c.observer.session, guard = session.beforeSend.bind(session);
+  let differentBlocked = false, replayBlocked = false;
+  session.beforeSend = uri => {
+    if (!uri.startsWith('player/set_volume')) return guard(uri);
+    try { guard('player/set_volume?pid=-123&level=9'); } catch { differentBlocked = true; }
+    guard(uri);
+    try { guard(uri); } catch { replayBlocked = true; }
+  };
+  c.rotate(1); await until(() => f.writes.length === 1);
+  assert.equal(differentBlocked, true);
+  assert.equal(replayBlocked, true);
+  assert.equal(f.writes[0].uri, 'player/set_volume?pid=-123&level=11');
 });
