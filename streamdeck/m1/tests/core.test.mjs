@@ -1,0 +1,195 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { M1Controller, normalize, feedback } from '../dist/core.mjs';
+export async function until(predicate, timeout = 4000) {
+  const end = Date.now() + timeout;
+  while (!predicate()) { if (Date.now() > end) throw new Error('Condition deadline'); await sleep(10); }
+}
+async function fixture(t, custom) {
+  const sockets = new Set(), commands = [], writes = [];
+  const device = { volume: 10, mute: 'off', serial: 'SYNTHETIC-M1', pid: -123 };
+  const response = (socket, command, message = '', payload) => socket.write(JSON.stringify({ heos: { command, result: 'success', message }, ...(payload !== undefined ? { payload } : {}) }) + '\r\n');
+  const event = (socket, name, fields) => socket.write(JSON.stringify({ heos: { command: `event/${name}`, message: `pid=${device.pid}&${fields}` } }) + '\r\n');
+  const server = net.createServer(socket => {
+    sockets.add(socket); socket.on('error', () => {}); socket.on('close', () => sockets.delete(socket));
+    let buffer = '';
+    socket.on('data', bytes => {
+      buffer += bytes.toString('utf8'); let at;
+      while ((at = buffer.indexOf('\r\n')) >= 0) {
+        const uri = buffer.slice(0, at).replace('heos://', ''); buffer = buffer.slice(at + 2);
+        commands.push(uri);
+        const [name, query = ''] = uri.split('?'), p = new URLSearchParams(query);
+        if (name.startsWith('player/set_')) writes.push({ uri, at: Date.now() });
+        if (custom?.({ socket, uri, name, p, response, event, device })) continue;
+        const player = { pid: device.pid, model: 'Marantz MODEL M1', serial: device.serial };
+        if (name === 'player/get_players') response(socket, name, query, [player]);
+        else if (name === 'player/get_player_info') response(socket, name, query, player);
+        else if (name === 'player/get_volume') response(socket, name, `${query}&level=${device.volume}`);
+        else if (name === 'player/get_mute') response(socket, name, `${query}&state=${device.mute}`);
+        else if (name === 'player/get_play_state') response(socket, name, `${query}&state=play`);
+        else if (name === 'player/get_now_playing_media') response(socket, name, query, { sid: 1027, mid: 'inputs/optical_in_1' });
+        else if (name === 'browse/get_music_sources') response(socket, name, '', []);
+        else if (name === 'player/set_volume') {
+          device.volume = Number(p.get('level')); event(socket, 'player_volume_changed', `level=${device.volume}&mute=${device.mute}`); response(socket, name, query);
+        } else if (name === 'player/set_mute') {
+          device.mute = p.get('state'); event(socket, 'player_volume_changed', `level=${device.volume}&mute=${device.mute}`); response(socket, name, query);
+        } else response(socket, name, query);
+      }
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); });
+  return { sockets, commands, writes, device, event, port: server.address().port };
+}
+async function controller(t, f, config = {}, options = {}) {
+  const c = new M1Controller(normalize({ serial: 'SYNTHETIC-M1', maximumVolume: 20, writesEnabled: true, ...config }), {
+    port: f.port, resolve: async () => ['127.0.0.1'], timeoutMs: 250, backoffMs: 10, maxBackoffMs: 20, heartbeatMs: 500, pollMs: 1000, ...options
+  });
+  void c.start(); t.after(() => c.stop());
+  await until(() => c.snapshot().connection === 'ready');
+  return c;
+}
+
+test('invalid safety settings fail closed; level zero is a valid maximum', () => {
+  for (const maximumVolume of [null, '20', NaN, -1, 101, 10.5]) assert.equal(normalize({ maximumVolume, writesEnabled: 'true' }).maximumVolume, null);
+  assert.equal(normalize({ maximumVolume: 0, writesEnabled: true }).maximumVolume, 0);
+  assert.equal(normalize({ writesEnabled: 'true' }).writesEnabled, false);
+});
+
+for (const config of [{ writesEnabled: false }, { maximumVolume: null }]) {
+  test(`disabled controls: ${JSON.stringify(config)}`, async t => {
+    const f = await fixture(t), c = await controller(t, f, config);
+    assert.equal(c.rotate(1), false); assert.equal(await c.toggleMute(), false);
+    await assert.rejects(c.observer.session.command('player/set_volume?pid=-123&level=99'));
+    assert.equal(f.writes.length, 0);
+  });
+}
+test('rotation updates only confirmed state and press uses explicit set_mute', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  assert.equal(c.rotate(1), true);
+  assert.equal(c.snapshot().amplifier.volume, 10);
+  await until(() => c.snapshot().amplifier.volume === 11);
+  await sleep(40);
+  assert.equal(await c.toggleMute(), true);
+  assert.equal(c.snapshot().amplifier.mute, 'on');
+  assert.ok(f.writes.some(w => w.uri === 'player/set_mute?pid=-123&state=on'));
+  assert.ok(f.writes.every(w => !/volume_up|toggle_mute/.test(w.uri)));
+});
+test('hundreds of rotation ticks coalesce; write rate and increase are bounded', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  for (let i = 0; i < 500; i++) c.rotate(100);
+  await until(() => f.writes.length === 1); await sleep(80);
+  assert.equal(f.writes.length, 1); assert.equal(f.device.volume, 11);
+  c.rotate(1); await until(() => f.writes.length === 2);
+  assert.ok(f.writes[1].at - f.writes[0].at >= 190);
+  assert.equal(f.device.volume, 12);
+});
+test('maximum is enforced, downward control above externally selected maximum clamps safely', async t => {
+  const f = await fixture(t); f.device.volume = 19;
+  const c = await controller(t, f);
+  c.rotate(10); await until(() => f.device.volume === 20); await sleep(50);
+  c.rotate(10); await sleep(300); assert.equal(f.writes.length, 1);
+  f.device.volume = 40;
+  f.event([...f.sockets][0], 'player_volume_changed', 'level=40&mute=off');
+  await until(() => c.snapshot().amplifier.volume === 40);
+  c.rotate(-1); await until(() => f.device.volume === 20);
+  assert.ok(f.writes.every(w => Number(new URLSearchParams(w.uri.split('?')[1]).get('level')) <= 20));
+});
+test('bare write API cannot bypass the controller ticket or maximum', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  for (const uri of ['player/set_volume?pid=-123&level=100', 'player/set_volume?pid=-123&level=11', 'player/set_mute?pid=-123&state=off', 'system/reboot', 'player/volume_up?pid=-123&step=10']) await assert.rejects(c.observer.session.command(uri));
+  assert.equal(f.writes.length, 0);
+});
+test('external mute/volume event changes the display; unknown/stale values are hidden', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  f.device.volume = 8; f.device.mute = 'on';
+  f.event([...f.sockets][0], 'player_volume_changed', 'level=8&mute=on');
+  await until(() => c.snapshot().amplifier.volume === 8);
+  assert.equal(feedback(c.snapshot(), c.config).value, '8');
+  assert.equal(feedback(c.snapshot(), c.config).status, 'MUTE');
+  const old = c.snapshot(); old.stale = true;
+  assert.equal(feedback(old, c.config).value, '--');
+  assert.equal(feedback(undefined, c.config).value, '--');
+});
+test('pending dial requests are discarded across disconnect and never replayed', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  c.rotate(1); [...f.sockets][0].destroy();
+  await until(() => c.snapshot().generation >= 2 && c.snapshot().connection === 'ready');
+  await sleep(300);
+  assert.equal(f.writes.length, 0); assert.equal(c.snapshot().amplifier.volume, 10);
+});
+test('timed out write and queued turns are not resent after reconnect', async t => {
+  const f = await fixture(t, ({ name }) => name === 'player/set_volume');
+  const c = await controller(t, f);
+  c.rotate(1); await until(() => f.writes.length === 1);
+  c.rotate(20);
+  await until(() => c.snapshot().generation >= 2 && c.snapshot().connection === 'ready');
+  await sleep(300);
+  assert.equal(f.writes.length, 1);
+});
+test('unmute is rejected above the configured maximum', async t => {
+  const f = await fixture(t); f.device.volume = 50; f.device.mute = 'on';
+  const c = await controller(t, f);
+  assert.equal(await c.toggleMute(), false); assert.equal(f.writes.length, 0);
+});
+test('external transition crossing preflight read drops the intended adjustment', async t => {
+  let volumeReads = 0;
+  const f = await fixture(t, ({ socket, name, response, event, device }) => {
+    if (name === 'player/get_volume' && ++volumeReads === 2) {
+      device.volume = 1; event(socket, 'player_volume_changed', 'level=1&mute=off');
+      setTimeout(() => response(socket, name, 'pid=-123&level=10'), 5);
+      return true;
+    }
+  });
+  const c = await controller(t, f); c.rotate(1); await sleep(350);
+  assert.equal(f.writes.length, 0); assert.equal(c.snapshot().amplifier.volume, 1);
+});
+test('success acknowledgement alone never becomes a predicted volume', async t => {
+  const f = await fixture(t, ({ socket, name, p, response }) => {
+    if (name === 'player/set_volume') { response(socket, name, `pid=${p.get('pid')}&level=${p.get('level')}`); return true; }
+  });
+  const c = await controller(t, f); c.rotate(1);
+  await until(() => f.writes.length === 1); await sleep(100);
+  assert.equal(c.snapshot().amplifier.volume, 10);
+});
+test('saved settings survive a controller restart with no implicit writes', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  const saved = JSON.parse(JSON.stringify(c.config)); await c.stop();
+  const next = await controller(t, f, saved);
+  assert.equal(next.config.serial, 'SYNTHETIC-M1');
+  assert.equal(next.config.maximumVolume, 20);
+  assert.equal(next.snapshot().amplifier.volume, 10);
+  assert.equal(f.writes.length, 0);
+});
+
+test('a mismatching serial is never subscribed or writable', async t => {
+  const f = await fixture(t); f.device.serial = 'OTHER-SYNTHETIC';
+  const c = new M1Controller(normalize({ serial: 'SYNTHETIC-M1', maximumVolume: 20, writesEnabled: true }), {
+    port: f.port, resolve: async () => ['127.0.0.1'], backoffMs: 10, maxBackoffMs: 20
+  });
+  void c.start(); t.after(() => c.stop());
+  await until(() => f.commands.length >= 2);
+  assert.equal(c.rotate(1), false);
+  assert.equal(f.commands.some(uri => uri.includes('register_for_change_events')), false);
+  assert.equal(f.writes.length, 0);
+});
+test('settings replacement stops old pending turns before a new controller starts', async t => {
+  const f = await fixture(t), old = await controller(t, f);
+  old.rotate(1); await old.stop();
+  const next = await controller(t, f, { maximumVolume: 5 });
+  await sleep(300);
+  assert.equal(old.rotate(1), false); assert.equal(next.config.maximumVolume, 5);
+  assert.equal(f.writes.length, 0);
+});
+test('the send-time guard rechecks an external change after preflight', async t => {
+  const f = await fixture(t), c = await controller(t, f);
+  const session = c.observer.session, guard = session.beforeSend.bind(session);
+  session.beforeSend = uri => {
+    if (uri.startsWith('player/set_volume')) c.observer.setField('volume', 1, 'event/player_volume_changed');
+    guard(uri);
+  };
+  c.rotate(1); await sleep(350);
+  assert.equal(f.writes.length, 0);
+});

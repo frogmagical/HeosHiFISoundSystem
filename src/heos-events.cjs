@@ -111,9 +111,10 @@ class Session extends EventEmitter {
     } catch (error) { this.fail(error); }
   }
   command(uri) {
-    if (!allowed.test(uri)) return Promise.reject(new Error('Command rejected by observation allowlist'));
+    if (!this.permits(uri)) return Promise.reject(new Error('Command rejected by observation allowlist'));
     const run = async () => {
       if (this.closed || !this.socket || this.socket.destroyed) throw new Error('Not connected');
+      this.beforeSend(uri);
       const [command, query] = uri.split('?');
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => this.fail(new Error(`Response timeout: ${command}`)), this.timeoutMs);
@@ -126,6 +127,8 @@ class Session extends EventEmitter {
     this.tail = result.catch(() => {});
     return result;
   }
+  permits(uri) { return allowed.test(uri); }
+  beforeSend(_uri) {}
   fail(error) {
     if (this.closed) return;
     this.closed = true;
@@ -254,7 +257,8 @@ class Observer extends EventEmitter {
       catch (error) { this.record('discovery_error', { message: error.message }); candidates = []; }
       for (const host of candidates) {
         if (signal.aborted) break;
-        const session = new Session({ ...this.options, host, record: this.record });
+        const sessionOptions = { ...this.options, host, record: this.record };
+        const session = this.options.createSession ? this.options.createSession(sessionOptions) : new Session(sessionOptions);
         const abort = () => session.close();
         this.session = session;
         let subscribed = false;

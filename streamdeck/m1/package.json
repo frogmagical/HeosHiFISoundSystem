@@ -1,0 +1,21 @@
+{
+  "name": "heos-m1-streamdeck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "npm run check && node build.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "validate": "streamdeck validate dist/com.frogmagical.heosm1.sdPlugin --no-update-check",
+    "pack": "streamdeck pack dist/com.frogmagical.heosm1.sdPlugin --output dist --force --no-update-check"
+  },
+  "dependencies": { "@elgato/streamdeck": "3.0.8" },
+  "devDependencies": {
+    "@elgato/cli": "1.10.7",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

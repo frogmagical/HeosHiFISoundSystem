@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/layout.json",
+  "id": "m1-volume",
+  "items": [
+    { "key": "title", "type": "text", "rect": [8, 2, 184, 22], "font": { "size": 15, "weight": 600 }, "alignment": "center", "value": "MODEL M1" },
+    { "key": "value", "type": "text", "rect": [8, 24, 184, 45], "font": { "size": 36, "weight": 600 }, "alignment": "center", "value": "--" },
+    { "key": "status", "type": "text", "rect": [4, 73, 192, 23], "font": { "size": 13 }, "alignment": "center", "value": "接続・状態確認中" }
+  ]
+}

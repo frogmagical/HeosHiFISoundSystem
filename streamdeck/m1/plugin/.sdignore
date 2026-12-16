@@ -1,0 +1,15 @@
+# Only these build products may enter the installable package.
+*
+!manifest.json
+!package.json
+!THIRD_PARTY_NOTICES.txt
+!bin/
+!bin/plugin.js
+!imgs/
+!imgs/icon.png
+!imgs/icon@2x.png
+!layouts/
+!layouts/volume.json
+!ui/
+!ui/index.html
+!ui/inspector.js

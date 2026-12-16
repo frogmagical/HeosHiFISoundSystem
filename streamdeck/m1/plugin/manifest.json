@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.frogmagical.heosm1",
+  "Name": "HEOS M1",
+  "Version": "0.1.0.0",
+  "Author": "HeosHiFISoundSystem contributors",
+  "Description": "Independent MODEL M1 volume and mute control over local HEOS.",
+  "Category": "HEOS M1",
+  "CategoryIcon": "imgs/icon",
+  "Icon": "imgs/icon",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Nodejs": { "Version": "24" },
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Actions": [{
+    "UUID": "com.frogmagical.heosm1.volume",
+    "Name": "M1 Volume / Mute",
+    "Icon": "imgs/icon",
+    "Tooltip": "Turn to adjust M1 volume; release press to toggle mute.",
+    "Controllers": ["Encoder"],
+    "PropertyInspectorPath": "ui/index.html",
+    "States": [{ "Image": "imgs/icon" }],
+    "Encoder": {
+      "layout": "layouts/volume.json",
+      "TriggerDescription": { "Rotate": "音量を調整", "Push": "ミュート切替（離したとき）" }
+    }
+  }]
+}
