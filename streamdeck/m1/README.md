@@ -17,7 +17,8 @@ v0.3.6.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 | 表示 | Now Playing / Current Input / Volume Limit | 表示専用 | 表示専用 |
 | 本体設定 | Bass / Treble | 指定値（-5〜+5 dB）を設定 | 回転で増減、押下で0 dB |
 | 本体設定 | Direct / Bass Boost | ON/OFF切替 | – |
-| 本体設定 | Sound Mode / Digital Filter | 選択値を設定（未選択なら順送り） | 回転で順送り |
+| 本体設定 | Sound Mode | 選択値を設定（未選択なら順送り） | 回転で順送り |
+| 本体設定 | Digital Filter | 選択値を設定（未選択なら順送り） | 左でFILTER 1、右でFILTER 2（実機列挙順）、押下でDirect ON/OFF。タッチ表示は適用中フィルターを中央に表示 |
 
 旧volume/control/nowplayingのUUIDは維持。旧M1 Volume / M1 Controlは一覧から隠し、配置済みの操作を維持する。新規ダイヤル専用Volumeは別UUID。既存配置の移動やプロファイルの書換えはしない。
 

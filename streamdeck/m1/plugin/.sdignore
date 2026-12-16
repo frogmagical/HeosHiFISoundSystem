@@ -13,6 +13,7 @@
 !imgs/actions/*.svg
 !layouts/
 !layouts/level.json
+!layouts/filter.json
 !layouts/control.json
 !layouts/nowplaying.json
 !ui/

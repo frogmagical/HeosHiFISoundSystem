@@ -110,7 +110,9 @@ async function changeSetting(operation: string, settings: Settings, direction?: 
     const choices = operation === 'soundMode' ? current.soundModes : current.digitalFilters;
     if (!choices.length) return false;
     const index = choices.indexOf(current[operation]);
-    next = direction || !settings.mode ? choices[(index + (direction && direction < 0 ? -1 : 1) + choices.length) % choices.length]! : settings.mode!;
+    // Digital Filter dial: left selects the first enumerated filter, right the second (absolute, not cycling).
+    if (operation === 'digitalFilter' && direction) { if (choices.length < 2) return false; next = choices[direction < 0 ? 0 : 1]!; if (next === current[operation]) return false; }
+    else next = direction || !settings.mode ? choices[(index + (direction && direction < 0 ? -1 : 1) + choices.length) % choices.length]! : settings.mode!;
     if (next === current[operation]) return false;
   } else return false;
   const ok = await active.deviceSetting(operation, verify => client.set(operation, next, () => {
@@ -273,6 +275,10 @@ class M1Action extends SingletonAction<Settings> {
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = this.definition.id as 'bass';
             await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
             await instance.setImage(icon(waveBody(kind, !!state && config.writesEnabled)));
+          } else if (instance.isDial() && this.definition.id === 'digital-filter') {
+            // Filter layout: name (attention in red) and the applied filter centred; no status line.
+            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
+            await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, value: state ? display : '--' });
           } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
           else if (instance.isKey() && !this.definition.legacy) {
             const body = this.keyBody(state, media, settingValue, display);
@@ -299,6 +305,8 @@ class M1Action extends SingletonAction<Settings> {
   private async press(settings: Settings) { return this.family === 'volume' ? controller?.toggleMute() : execute(this.effective(settings)); }
   override async onDialUp(ev: DialUpEvent<Settings>) {
     if (this.level()) { if (!setLevel(this.definition.id as 'bass', () => 0)) await ev.action.showAlert(); return; }
+    // Digital Filter dial push toggles Direct mode.
+    if (this.definition.id === 'digital-filter') { if (!await changeSetting('direct', {})) await ev.action.showAlert(); return; }
     if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onKeyUp(ev: KeyUpEvent<Settings>) { if (this.definition.readOnly) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onTouchTap(ev: TouchTapEvent<Settings>) { if (!this.definition.legacy) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }

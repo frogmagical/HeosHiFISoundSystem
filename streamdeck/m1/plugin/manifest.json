@@ -458,7 +458,7 @@
       "UUID": "com.frogmagical.heosm1.digital-filter",
       "Name": "Digital Filter",
       "Icon": "imgs/actions/digital-filter",
-      "Tooltip": "実機が列挙したフィルターだけを選択。回転で順送り/逆送り、キーで指定値。書込は実機未検証。",
+      "Tooltip": "実機が列挙したフィルターだけを選択。ダイヤルは左でFILTER 1、右でFILTER 2、押下でDirect切替。キーは指定値。書込は実機未検証。",
       "Controllers": [
         "Keypad",
         "Encoder"
@@ -471,10 +471,10 @@
         }
       ],
       "Encoder": {
-        "layout": "layouts/control.json",
+        "layout": "layouts/filter.json",
         "TriggerDescription": {
-          "Rotate": "増減 / 順送り",
-          "Push": "操作なし"
+          "Rotate": "FILTER 1/2切替",
+          "Push": "Direct切替"
         }
       }
     },
