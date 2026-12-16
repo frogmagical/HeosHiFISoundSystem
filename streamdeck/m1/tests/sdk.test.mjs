@@ -93,12 +93,12 @@ test('the action list publishes the requested functions and controller types whi
   const visible = manifest.Actions.filter(action => action.VisibleInActionsList !== false);
   const expected = {
     'Volume':'Encoder','Mute':'Keypad','Volume Up':'Keypad','Volume Down':'Keypad',
-    'Optical':'Keypad','HDMI':'Keypad','Analog':'Keypad','HEOS Queue':'Keypad','Input Selector':'Encoder',
+    'Optical':'Keypad','HDMI':'Keypad','Analog':'Keypad','HEOS Queue':'Keypad','Spotify Connect':'Keypad','Input Selector':'Encoder',
     'Play':'Keypad','Pause':'Keypad','Play / Pause':'Keypad','Previous Track':'Keypad','Next Track':'Keypad',
     'Now Playing':'Keypad,Encoder','Current Input':'Keypad,Encoder','Volume Limit':'Keypad,Encoder',
     'Bass':'Keypad,Encoder','Treble':'Keypad,Encoder','Direct':'Keypad','Bass Boost':'Keypad','Sound Mode':'Keypad,Encoder','Digital Filter':'Keypad,Encoder'
   };
   assert.deepEqual(Object.fromEntries(visible.map(action => [action.Name, action.Controllers.join(',')])), expected);
-  assert.equal(new Set(visible.map(action => action.Icon)).size, 23);
+  assert.equal(new Set(visible.map(action => action.Icon)).size, 24);
   for (const id of ['volume','control','nowplaying']) assert.ok(manifest.Actions.some(action => action.UUID === `com.frogmagical.heosm1.${id}`));
 });

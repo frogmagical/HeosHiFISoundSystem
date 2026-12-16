@@ -16,6 +16,7 @@ summary{cursor:pointer;color:#969696;line-height:26px}
 #status{color:#ff6b6b;margin-left:6px}
 #message{color:#ff9b6b;margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 #message:empty{display:none}
+.note{color:#969696;margin:4px 0;overflow-wrap:anywhere}code{color:#d8d8d8}
 [hidden]{display:none!important}
 </style></head><body>
 <div id="action">
@@ -29,6 +30,11 @@ summary{cursor:pointer;color:#969696;line-height:26px}
 <div class="row" id="stepRow"><label for="step">操作幅</label><div class="ctl"><input id="step" type="range" min="1" max="5" step="1" value="1"><output id="stepOut">1</output></div></div>
 <div class="row" id="valueRow"><label for="value">設定値</label><div class="ctl"><input id="value" type="range" min="-5" max="5" step="1" value="0"><output id="valueOut">0 dB</output></div></div>
 <div class="row" id="modeRow"><label for="mode">モード</label><div class="ctl"><select id="mode"></select><button class="refresh" title="本体状態を読む">更新</button></div></div>
+<div id="spotifyRows" hidden>
+<div class="row"><label for="spotifyClient">Client ID</label><div class="ctl"><input id="spotifyClient" type="text" autocomplete="off" spellcheck="false"><button id="spotifyLogin">ログイン</button></div></div>
+<div class="row"><label for="spotifyDevice">再生先</label><div class="ctl"><select id="spotifyDevice"></select><button id="spotifyRefresh">更新</button></div></div>
+<p id="spotifyHelp" class="note" hidden>Spotify for Developersでアプリを作成し、Redirect URIに <code>http://127.0.0.1:47863/callback</code> を登録してClient IDを入力。</p>
+</div>
 <div class="row" id="customIconRow"><label for="customIcon">カスタムアイコン</label><div class="ctl"><input id="customIcon" type="checkbox"></div></div>
 </div>
 <details id="connection"><summary>接続設定<span id="status"></span></summary>

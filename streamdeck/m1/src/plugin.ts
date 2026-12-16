@@ -2,6 +2,7 @@ import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpE
 import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
+import { SpotifyClient, readSpotify, type SpotifyStore } from './spotify.js';
 import { GREY, WHITE, glyph, inputGlyph, speakerBody, svgDocument, waveBody } from './icons.js';
 type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string; customIcon?: boolean };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
@@ -10,6 +11,10 @@ let configuration = Promise.resolve();
 let inputs: Input[] = [], inputGeneration = -1, inputLoading: Promise<void> | undefined;
 let deviceClient: DeviceSettingsClient | undefined, deviceGeneration = -1, deviceSettings: DeviceSettings | undefined;
 let settingBusy = false;
+// Spotify credentials live beside the M1 config in the global settings (local only, never sent to the PI).
+const spotify = new SpotifyClient(readSpotify(undefined), async store => { await persist(store); });
+const SPOTIFY_SID = '4'; // HEOS CLI source id of Spotify (spec value).
+async function persist(store: SpotifyStore = spotify.state) { await streamDeck.settings.setGlobalSettings({ ...config, spotify: store }); }
 // Provisional Bass/Treble targets: dial ticks aggregate here and are written as one value.
 const levelTargets = new Map<'bass' | 'treble', number>();
 let levelTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,13 +59,14 @@ async function refreshDeviceSettings() {
   return observed;
 }
 function configure(value: unknown) {
+  spotify.update(readSpotify(value));
   const next = normalize(value), original = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const migrating = original.schemaVersion !== 2 || Object.hasOwn(original, 'maximumVolume');
   configuration = configuration.then(async () => {
     if (JSON.stringify(next) === JSON.stringify(config) && controller && !migrating) return;
     const previous = controller; controller = undefined; await previous?.stop();
     config = next; inputs = []; inputGeneration = -1; deviceClient = undefined; deviceSettings = undefined; deviceGeneration = -1; settingsReadGeneration = -1;
-    if (migrating) await streamDeck.settings.setGlobalSettings(config);
+    if (migrating) await persist();
     if (config.serial) {
       const active = new M1Controller(config); controller = active;
       active.on('diagnostic', entry => { if (['connection', 'backoff'].includes(entry.event)) streamDeck.logger.info('HEOS', entry); else streamDeck.logger.warn('HEOS', entry); });
@@ -136,6 +142,11 @@ async function flushLevels() {
   if (levelTargets.size) scheduleLevels(0);
 }
 async function execute(settings: Settings, direction?: number): Promise<boolean> {
+  if (settings.operation === 'spotify') {
+    // Same gate as M1 commands: this starts playback on the M1.
+    if (!config.writesEnabled) return false;
+    try { await spotify.transfer(); return true; } catch (error) { logFailure('spotify', error, 'PUT /me/player'); return false; }
+  }
   if (!controller) return false;
   const active = controller;
   const operation = settings.operation || 'play_pause';
@@ -205,7 +216,8 @@ class M1Action extends SingletonAction<Settings> {
       case 'optical': case 'hdmi': case 'analog':
         return { body: glyph(id, tone(!!state && media.mid === this.definition.input)), title: { optical: 'OPTICAL', hdmi: 'HDMI', analog: 'ANALOG' }[id] };
       // Lit only for an actual HEOS queue item (qid present, not a physical input).
-      case 'heos-queue': return { body: glyph('queue', tone(!!state && String(media.sid) !== '1027' && /^\d+$/.test(String(media.qid ?? '')))), title: 'HEOS' };
+      case 'heos-queue': return { body: glyph('queue', tone(!!state && !['1027', SPOTIFY_SID].includes(String(media.sid)) && /^\d+$/.test(String(media.qid ?? '')))), title: 'HEOS' };
+      case 'spotify-connect': return { body: glyph('connect', tone(!!state && String(media.sid) === SPOTIFY_SID)), title: 'SPOTIFY' };
       case 'current-input': return state ? { body: glyph(inputGlyph(String(media.mid || ''))), title: sourceLabel() } : { body: glyph('input', GREY), title: '--' };
       case 'volume-limit': { const ok = !!state && typeof deviceSettings?.volumeLimit === 'number'; return { body: glyph('gauge', tone(ok)), title: `LIMIT ${ok ? deviceSettings!.volumeLimit : '--'}` }; }
       case 'bass': case 'treble': { const ok = !!state && typeof value === 'number'; return { body: waveBody(id, ok), title: ok ? display : '--' }; }
@@ -290,18 +302,24 @@ class M1Action extends SingletonAction<Settings> {
     if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onKeyUp(ev: KeyUpEvent<Settings>) { if (this.definition.readOnly) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
   override async onTouchTap(ev: TouchTapEvent<Settings>) { if (!this.definition.legacy) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }
-  private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, connected: !!known(), saved }); }
+  private async sendConfig(settings: Settings, saved = false, dial = false) { await streamDeck.ui.sendToPropertyInspector({ kind: 'config', config, family: this.family, definition: this.definition, controller: dial ? 'Encoder' : 'Keypad', actionSettings: this.effective(settings), inputs, deviceSettings: deviceSettings || null, connected: !!known(), spotify: { clientId: spotify.state.clientId, loggedIn: !!spotify.state.refreshToken, device: spotify.state.device }, saved }); }
   override async onPropertyInspectorDidAppear(ev: PropertyInspectorDidAppearEvent) { await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial()); }
   override async onSendToPlugin(ev: SendToPluginEvent<import('@elgato/utils').JsonValue, Settings>) {
-    const message = ev.payload as { kind?: string; config?: unknown; actionSettings?: Settings; localAddress?: string } | null;
+    const message = ev.payload as { kind?: string; config?: unknown; actionSettings?: Settings; localAddress?: string; clientId?: string; device?: string } | null;
     try {
       if (message?.kind === 'load') await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial());
       if (message?.kind === 'scan') { const players = await scan(typeof message.localAddress === 'string' ? message.localAddress : ''); await streamDeck.ui.sendToPropertyInspector({ kind: 'devices', players: players.map(p => ({ serial: p.serial, name: p.name || 'MODEL M1' })) }); }
       if (message?.kind === 'refresh') { await loadInputs(); if (this.native(this.effective(this.settings.get(ev.action.id)))) await refreshDeviceSettings(); await renderAll(); await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial()); }
+      if (message?.kind === 'spotifyLogin') {
+        await spotify.login(String(message.clientId || '').trim(), url => streamDeck.system.openUrl(url).then(() => undefined));
+        await this.sendConfig(this.settings.get(ev.action.id) || {}, false, ev.action.isDial());
+      }
+      if (message?.kind === 'spotifyDevices') await streamDeck.ui.sendToPropertyInspector({ kind: 'spotifyDevices', devices: (await spotify.devices()).map(d => ({ name: d.name, type: d.type, active: d.is_active })) });
+      if (message?.kind === 'spotifyDevice') { spotify.update({ ...spotify.state, device: String(message.device || '') }); await persist(); }
       // Action-only settings saved on change from the PI: no reconnect and no command to the amplifier.
       if (message?.kind === 'action') { const settings = message.actionSettings || {}; await ev.action.setSettings(settings); this.settings.set(ev.action.id, settings); await this.render(); }
       if (message?.kind === 'save') {
-        await configure(message.config); await streamDeck.settings.setGlobalSettings(config);
+        await configure({ ...(message.config as object), spotify: spotify.state }); await persist();
         const settings = message.actionSettings || {}; await ev.action.setSettings(settings); this.settings.set(ev.action.id, settings);
         await this.sendConfig(settings, true, ev.action.isDial()); await this.render();
       }

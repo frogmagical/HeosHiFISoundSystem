@@ -2,7 +2,7 @@
 let socket, context, actionId, definition = {}, controller = 'Keypad', currentDeviceSettings, opened = false;
 const el = id => document.getElementById(id);
 // Keys whose image follows device state; others always show the manifest or user-defined icon.
-const liveKeys = ['mute', 'play-pause', 'optical', 'hdmi', 'analog', 'heos-queue', 'nowplaying', 'current-input', 'volume-limit', 'bass', 'treble', 'direct', 'bass-boost', 'sound-mode', 'digital-filter'];
+const liveKeys = ['mute', 'play-pause', 'optical', 'hdmi', 'analog', 'heos-queue', 'spotify-connect', 'nowplaying', 'current-input', 'volume-limit', 'bass', 'treble', 'direct', 'bass-boost', 'sound-mode', 'digital-filter'];
 const refreshButtons = [...document.querySelectorAll('.refresh')];
 function send(payload) {
   if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ event: 'sendToPlugin', action: actionId, context, payload }));
@@ -20,6 +20,7 @@ function fields() {
   el('valueRow').hidden = !tone || dial;
   el('modeRow').hidden = dial || !['soundMode', 'digitalFilter'].includes(op);
   el('customIconRow').hidden = dial || !liveKeys.includes(definition.id);
+  el('spotifyRows').hidden = definition.id !== 'spotify-connect';
   const old = el('mode').value;
   el('mode').replaceChildren(new Option('順送り', ''));
   const choices = (op === 'soundMode' ? currentDeviceSettings?.soundModes : currentDeviceSettings?.digitalFilters) || [];
@@ -39,7 +40,13 @@ function actionSettings() {
 }
 // Stores the action's own settings only: no connection change and no command to the amplifier.
 const saveAction = () => send({ kind: 'action', actionSettings: actionSettings() });
-const busy = on => { el('scan').disabled = on; for (const b of refreshButtons) b.disabled = on; };
+const busy = on => { for (const b of [el('scan'), el('spotifyLogin'), el('spotifyRefresh'), ...refreshButtons]) b.disabled = on; };
+// Spotify device names; the saved one stays selectable even when Spotify does not list it right now.
+function spotifyDevices(names, saved) {
+  el('spotifyDevice').replaceChildren(new Option('選択してください', ''));
+  for (const name of new Set([...names, ...(saved ? [saved] : [])])) el('spotifyDevice').add(new Option(name, name));
+  el('spotifyDevice').value = saved || '';
+}
 window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
   context = uuid; actionId = JSON.parse(actionInfo).action;
   socket = new WebSocket(`ws://127.0.0.1:${port}`);
@@ -64,7 +71,17 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, action
       el('status').textContent = !payload.config.serial ? '未設定' : payload.connected === false ? '未接続' : payload.config.writesEnabled ? '' : '操作無効';
       // Unconfigured: open the connection settings once so first-time setup is reachable.
       if (!opened) { opened = true; if (!payload.config.serial) el('connection').open = true; }
+      const sp = payload.spotify || {};
+      el('spotifyClient').value = sp.clientId || '';
+      el('spotifyLogin').textContent = sp.loggedIn ? '再ログイン' : 'ログイン';
+      el('spotifyHelp').hidden = !!sp.loggedIn;
+      spotifyDevices([], sp.device);
       busy(false); el('message').textContent = '';
+      if (definition.id === 'spotify-connect' && sp.loggedIn) { busy(true); send({ kind: 'spotifyDevices' }); }
+    }
+    if (payload.kind === 'spotifyDevices') {
+      busy(false); spotifyDevices(payload.devices.map(d => d.name), el('spotifyDevice').value);
+      el('message').textContent = payload.devices.length ? '' : 'Spotifyのデバイスが見つかりません。Spotifyアプリを開いてから更新してください。';
     }
     if (payload.kind === 'devices') {
       el('devices').replaceChildren(new Option('選択してください', ''));
@@ -80,5 +97,8 @@ el('step').oninput = el('value').oninput = outputs;
 el('devices').onchange = () => { el('serial').value = el('devices').value; };
 el('scan').onclick = () => { busy(true); el('message').textContent = ''; send({ kind: 'scan', localAddress: el('localAddress').value }); };
 for (const b of refreshButtons) b.onclick = () => { busy(true); el('message').textContent = ''; send({ kind: 'refresh' }); };
+el('spotifyLogin').onclick = () => { busy(true); el('message').textContent = 'ブラウザでSpotifyにログインしてください。'; send({ kind: 'spotifyLogin', clientId: el('spotifyClient').value }); };
+el('spotifyRefresh').onclick = () => { busy(true); el('message').textContent = ''; send({ kind: 'spotifyDevices' }); };
+el('spotifyDevice').onchange = () => send({ kind: 'spotifyDevice', device: el('spotifyDevice').value });
 el('save').onclick = () => send({ kind: 'save', config: { schemaVersion: 2, serial: el('serial').value, localAddress: el('localAddress').value, writesEnabled: el('enabled').checked }, actionSettings: actionSettings() });
 fields();

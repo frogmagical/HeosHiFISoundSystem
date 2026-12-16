@@ -1,8 +1,8 @@
 # MODEL M1 Stream Deckプラグイン
 
-v0.3.5.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPをSDKのNodeプロセス内で処理し、追加の常駐アプリは不要。
+v0.3.6.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPをSDKのNodeプロセス内で処理し、追加の常駐アプリは不要。
 
-## アクション（23種類）
+## アクション（24種類）
 
 | 用途 | アクション | キー | ダイヤル |
 | --- | --- | --- | --- |
@@ -11,6 +11,7 @@ v0.3.5.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 | 音量 | Volume Up / Volume Down | 操作幅分の増減 | – |
 | 入力 | Optical / HDMI / Analog | 入力切替 | – |
 | 入力 | HEOS Queue | キュー内の現在曲、なければ先頭曲を再生（空なら実行しない） | – |
+| 入力 | Spotify Connect | Spotifyの再生先を選択済みデバイス（M1）へ切り替えて再生（Spotify Web API） | – |
 | 入力 | Input Selector | – | 回転で入力を順送り/逆送り |
 | 再生 | Play、Pause、Play / Pause、Previous Track、Next Track | 再生操作 | – |
 | 表示 | Now Playing / Current Input / Volume Limit | 表示専用 | 表示専用 |
@@ -42,10 +43,22 @@ v0.3.5.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 - 共通の接続設定（PCのLAN IPv4、M1の検出と選択、シリアル番号、操作の有効化）は折りたたみの「接続設定」に集約し、全アクションで共有する。「保存」ボタンで保存する。未設定時は自動で開き、見出しに未設定・未接続・操作無効を表示する。
 - 本体設定は配置時・接続後に読み取る。外部変更を再取得するときは、モード/入力選択行の「更新」または接続設定内の「本体状態を読む」を使う。
 
+## Spotify Connect
+
+HEOS CLIではSpotify Connectを開始・再開できない（Spotify ConnectはHEOSキュー・履歴を残さず、音楽ソース一覧にもSpotifyが出ない）。そのためSpotify Web APIのTransfer Playbackで、再生先をM1へ移して再生する。
+
+1. Spotify for Developers（developer.spotify.com）でアプリを作成し、Redirect URIに `http://127.0.0.1:47863/callback`、APIに「Web API」を指定する。
+2. Spotify ConnectキーのPIへClient IDを入力し「ログイン」。ブラウザで許可すると完了する（PKCE、Client Secret不要）。
+3. 「再生先」の一覧からM1のSpotify上の名前を選ぶ（変更時に自動保存）。一覧はSpotifyが認識しているデバイスのみ。
+
+- キーはSpotify Connect再生中（HEOS sid=4）に白、それ以外はグレー。
+- Client IDとリフレッシュトークンはStream Deckのグローバル設定にのみ保存し、PI・ログ・Gitへ出さない。「操作を有効化」がオフなら実行しない。
+- 失敗時（未ログイン、再生先がSpotifyの一覧にない等）はキーに警告を出し、ログへ `HEOS spotify` として記録する。他入力へ切り替えた後もSpotify側の一覧にM1が残るかは未検証。
+
 ## 対応範囲・既知の制約
 
 - 光デジタル、HDMI（inputs/tv）、アナログを実機が列挙。Bluetoothは列挙されず切替未対応。
-- HEOSは独立した物理入力ではない。HEOS Queueは任意の直前サービスへ戻る機能ではない。Spotify Connect再生時にHEOS Queueが点灯するかは未確認。
+- HEOSは独立した物理入力ではない。HEOS Queueは既存HEOSキューの再開専用で、Spotify Connectへは戻らない（Spotify Connectアクションを使う）。
 - 再生/一時停止、次/前はソース依存。物理入力や一部ストリーミングでは効かない場合がある。
 - 本体設定は読み取りのみ実機で成功し、書き込みはモックでのみ確認（実機未検証）。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
 - Volume Limitは読取/表示のみ。値域と意味が未確定のため変更は未対応。

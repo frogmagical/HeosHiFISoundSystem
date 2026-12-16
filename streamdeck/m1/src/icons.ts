@@ -35,7 +35,8 @@ const glyphs: Record<string, string> = {
   gauge: 'M24 100a48 48 0 1 1 96 0M72 100l28-34',
   direct: 'M18 72h104M100 50l22 22-22 22',
   sliders: 'M36 28v88M72 28v88M108 28v88M24 92h24M60 48h24M96 72h24',
-  filter: 'M18 48h60c22 0 30 50 48 62M18 116h108'
+  filter: 'M18 48h60c22 0 30 50 48 62M18 116h108',
+  connect: 'M42 24h60v96H42zM72 76a16 16 0 1 0 0.1 0M72 42a5 5 0 1 0 0.1 0'
 };
 export function glyph(name: string, color = WHITE) {
   return `<path d="${glyphs[name]}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -48,7 +49,7 @@ export function staticIcon(id: string) {
     'volume-dial': speakerBody(false), volume: speakerBody(false), mute: speakerBody(false),
     'volume-up': g('volumeUp'), 'volume-down': g('volumeDown'),
     optical: g('optical'), hdmi: g('hdmi'), analog: g('analog'),
-    'heos-queue': g('queue'), 'input-selector': g('input'),
+    'heos-queue': g('queue'), 'spotify-connect': g('connect'), 'input-selector': g('input'),
     play: g('play'), pause: g('pause'), 'play-pause': g('playPause'), 'previous-track': g('previous'), 'next-track': g('next'),
     nowplaying: g('note'), 'current-input': g('input'), 'volume-limit': g('gauge'),
     bass: waveBody('bass'), treble: waveBody('treble'), direct: g('direct'), 'bass-boost': waveBody('bass'),

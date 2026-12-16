@@ -40,10 +40,10 @@ DDCの到着状況や実機環境は次回作業開始時にユーザーへ確�
 | Dialog Enhancer / Night Mode | 変更方法未検証 |
 | 追加サウンドモード | 現在の実機はSTEREOのみ列挙。推測値は送らない |
 | 本体設定の外部変更の自動同期 | 未対応。現在は手動の再読取または操作後の再取得 |
-| Spotify Connectへの直接切替 | 可能性のみ。方法未確認 |
+| Spotify Connectへの直接切替 | v0.3.6でSpotify Web APIによるアクションを実装。実機検証中 |
 | 光デジタル再生時のPC側楽曲情報との連携 | 構想のみ。方法未確認 |
 
-検証状況: Bass/Treble、Direct、Bass Boost、Sound Mode、Digital Filterの書き込みは実装済みだが、模擬試験のみで実機未検証（永続設定の実機変更は個別承認が必要）。Spotify Connect再生時のHEOS Queue点灯判定も未確認。
+検証状況: Bass/Treble、Direct、Bass Boost、Sound Mode、Digital Filterの書き込みは実装済みだが、模擬試験のみで実機未検証（永続設定の実機変更は個別承認が必要）。Spotify Connectアクション（v0.3.6、Web API）は実機未検証。
 
 ## D. 将来構想: HEOS汎用プラグイン
 

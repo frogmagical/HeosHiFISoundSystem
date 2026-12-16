@@ -86,6 +86,16 @@
     "help": "既存HEOSキューを再開。Spotify Connect等の直前セッションへの復帰ではありません。"
   },
   {
+    "id": "spotify-connect",
+    "name": "Spotify Connect",
+    "operation": "spotify",
+    "controllers": [
+      "Keypad"
+    ],
+    "glyph": "SPT",
+    "help": "Spotify Web APIで再生先をM1へ切り替えて再生します。"
+  },
+  {
     "id": "input-selector",
     "name": "Input Selector",
     "operation": "input_cycle",

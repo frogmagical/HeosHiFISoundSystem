@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.3.6 — 2026-12-16
+
+- 新アクション「Spotify Connect」（キー）: Spotify Web API（Transfer Playback）で再生先を選択済みのデバイス（M1）へ切り替えて再生する。HEOS CLIではSpotify Connectを再開できないことを実機読取で確認したため（Optical切替後はHEOSキュー・履歴が空）。
+- 認証はAuthorization Code + PKCE（Client Secret不要）。コールバックは127.0.0.1:47863のみで受信。Client IDとリフレッシュトークンはStream Deckのグローバル設定へ保存し、PIへは送らない。「操作を有効化」がオフの場合は実行しない。
+- Spotify Connect再生中（HEOS sid=4）はHEOS Queueを点灯させず、Spotify Connectキーを点灯する（sid値はHEOS CLI仕様に基づく）。
+
 ## 0.3.5 — 2026-12-16
 
 - Property Inspectorを標準UI風に簡略化（ラベル左・コントロール右、枠線・説明文・正常時メッセージを削除）。
