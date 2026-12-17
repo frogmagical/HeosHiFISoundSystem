@@ -294,10 +294,10 @@ class M1Action extends SingletonAction<Settings> {
             await instance.setFeedback({ title: { value: volume.status ? `MODEL M1  ${volume.status}` : 'MODEL M1', color: volume.status ? '#ff5a5a' : '#ffffff' }, icon: icon(speakerBody(volume.mute, !!state), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
             await instance.setImage(icon(speakerBody(volume.mute, !!state && config.writesEnabled)));
           } else if (instance.isDial() && this.definition.id === 'volume-limit') {
-            // $B1 geometry (layouts/limit.json) with an own label key, so the Stream Deck title setting cannot hide it.
+            // Built-in $B1, same look as the Volume dial: the device Volume Limit 0..100.
             const limit = state && typeof settingValue === 'number' ? settingValue : null;
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
-            await instance.setFeedback({ label: { value: attention ? `Volume Limit  ${attention}` : 'Volume Limit', color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(glyph('gauge', state ? WHITE : GREY), 48), value: limit === null ? '--' : limit === LIMIT_OFF ? 'OFF' : String(limit), indicator: { value: limit ?? 0 } });
+            await instance.setFeedback({ title: { value: attention ? `Volume Limit  ${attention}` : 'Volume Limit', color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(glyph('gauge', state ? WHITE : GREY), 48), value: limit === null ? '--' : limit === LIMIT_OFF ? 'OFF' : String(limit), indicator: { value: limit ?? 0 } });
             await instance.setImage(icon(glyph('gauge', !!state && config.writesEnabled ? WHITE : GREY)));
           } else if (instance.isDial() && this.level()) {
             const level = state && typeof settingValue === 'number' ? settingValue : null;

@@ -15,7 +15,7 @@ if (locked.version !== metadata.version || locked.packages[''].version !== metad
 }
 const out = 'dist/com.frogmagical.heosm1.sdPlugin';
 fs.mkdirSync(out, { recursive: true });
-for (const file of ['.sdignore', 'manifest.json', 'layouts/control.json', 'layouts/nowplaying.json', 'layouts/level.json', 'layouts/filter.json', 'layouts/limit.json', 'ui/index.html', 'ui/inspector.js']) {
+for (const file of ['.sdignore', 'manifest.json', 'layouts/control.json', 'layouts/nowplaying.json', 'layouts/level.json', 'layouts/filter.json', 'ui/index.html', 'ui/inspector.js']) {
   fs.mkdirSync(path.dirname(`${out}/${file}`), { recursive: true });
   fs.copyFileSync(`plugin/${file}`, `${out}/${file}`);
 }
