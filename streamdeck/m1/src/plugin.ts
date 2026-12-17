@@ -224,8 +224,11 @@ function cover(url: string, track: string) {
 class M1Action extends SingletonAction<Settings> {
   readonly family: string;
   constructor(readonly definition: Definition) { super(); this.family = definition.family || 'control'; }
-  private effective(settings: Settings = {}): Settings {
-    return { ...settings, ...(this.definition.operation ? { operation: this.definition.operation } : {}), ...(this.definition.input ? { input: this.definition.input } : {}) };
+  /** Bass / Treble dial: the tone each instance currently adjusts (push switches; in memory only). */
+  private tones = new Map<string, 'bass' | 'treble'>();
+  private effective(settings: Settings = {}, id?: string): Settings {
+    const operation = this.definition.id === 'tone' ? this.tones.get(id || '') ?? 'bass' : this.definition.operation;
+    return { ...settings, ...(operation ? { operation } : {}), ...(this.definition.input ? { input: this.definition.input } : {}) };
   }
   /** Show a live key icon and title, or hand the key back to its manifest/user-defined image and title. */
   private async key(instance: { setImage(image?: string): Promise<void>; setTitle(title?: string): Promise<void> }, settings: Settings, image: string | undefined, title?: string) {
@@ -253,7 +256,7 @@ class M1Action extends SingletonAction<Settings> {
     }
   }
   /** Dedicated Bass/Treble actions use the centre-bar layout and push-to-reset. */
-  private level() { return this.definition.id === 'bass' || this.definition.id === 'treble'; }
+  private level() { return ['bass', 'treble', 'tone'].includes(this.definition.id); }
   private native(settings: Settings) { return !!this.definition.deviceSettings || (this.definition.legacy === true && ['bass', 'treble', 'direct', 'bassBoost', 'soundMode', 'digitalFilter', 'volumeLimit'].includes(settings.operation || '')); }
   needsDeviceSettings() { return [...this.actions].some(instance => this.native(this.effective(this.settings.get(instance.id)))); }
   private settings = new Map<string, Settings>();
@@ -266,7 +269,7 @@ class M1Action extends SingletonAction<Settings> {
     this.rendering = this.rendering.then(async () => {
       this.pending = false;
       for (const instance of this.actions) {
-        const settings = this.effective(this.settings.get(instance.id)), state = shown(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
+        const settings = this.effective(this.settings.get(instance.id), instance.id), state = shown(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
         const operation = settings.operation || 'play_pause', volume = feedback(state, config, controller?.provisionalVolume());
         const play = state?.amplifier.playState === 'play' ? '再生中' : state?.amplifier.playState === 'pause' ? '一時停止' : state?.amplifier.playState === 'stop' ? '停止' : '--';
         const title = String(media.song || media.station || sourceLabel()), artist = String(media.artist || ''), album = String(media.album || '');
@@ -301,8 +304,10 @@ class M1Action extends SingletonAction<Settings> {
             await instance.setImage(icon(glyph('gauge', !!state && config.writesEnabled ? WHITE : GREY)));
           } else if (instance.isDial() && this.level()) {
             const level = state && typeof settingValue === 'number' ? settingValue : null;
-            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = this.definition.id as 'bass';
-            await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
+            // Bass / Treble dial: the heading follows the tone being adjusted.
+            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = operation as 'bass';
+            const name = this.definition.id === 'tone' ? operations[kind]! : this.definition.name;
+            await instance.setFeedback({ title: { value: attention ? `${name}  ${attention}` : name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
             await instance.setImage(icon(waveBody(kind, !!state && config.writesEnabled)));
           } else if (instance.isDial() && this.definition.id === 'digital-filter') {
             // Filter layout: name (attention in red) and the applied filter centred; no status line.
@@ -325,7 +330,7 @@ class M1Action extends SingletonAction<Settings> {
   override async onDialRotate(ev: DialRotateEvent<Settings>) {
     if (this.definition.readOnly) return;
     if (!Number.isInteger(ev.payload.ticks) || ev.payload.ticks === 0) return;
-    const settings = this.effective(ev.payload.settings || this.settings.get(ev.action.id));
+    const settings = this.effective(ev.payload.settings || this.settings.get(ev.action.id), ev.action.id);
     const ok = this.family === 'volume' ? controller?.rotate(ev.payload.ticks, stepOf(settings))
       : this.definition.legacy && ['play_pause', 'play', 'pause', 'next', 'previous'].includes(settings.operation || 'play_pause') ? await controller?.control(ev.payload.ticks > 0 ? 'next' : 'previous')
       : await execute(settings, ev.payload.ticks);
@@ -333,6 +338,8 @@ class M1Action extends SingletonAction<Settings> {
   }
   private async press(settings: Settings) { return this.family === 'volume' ? controller?.toggleMute() : execute(this.effective(settings)); }
   override async onDialUp(ev: DialUpEvent<Settings>) {
+    // Bass / Treble dial push: switch the adjusted tone (display only, nothing is sent).
+    if (this.definition.id === 'tone') { this.tones.set(ev.action.id, this.effective({}, ev.action.id).operation === 'bass' ? 'treble' : 'bass'); await this.render(); return; }
     if (this.level()) { if (!setLevel(this.definition.id as 'bass', () => 0)) await ev.action.showAlert(); return; }
     // Volume Limit dial push: OFF (100) <-> ON at the last observed ON value.
     if (this.definition.id === 'volume-limit') { const v = deviceSettings?.volumeLimit; levelTargets.delete('volumeLimit'); if (typeof v !== 'number' || !await changeSetting('volumeLimit', { value: v === LIMIT_OFF ? lastLimit : LIMIT_OFF })) await ev.action.showAlert(); return; }

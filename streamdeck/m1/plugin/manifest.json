@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.frogmagical.heosm1",
   "Name": "HEOS M1",
-  "Version": "0.3.7.0",
+  "Version": "0.3.8.0",
   "Author": "HeosHiFISoundSystem contributors",
   "Description": "MODEL M1 controls, playback, now playing and device settings.",
   "Category": "HEOS M1",
@@ -389,6 +389,28 @@
         "TriggerDescription": {
           "Rotate": "増減 / 順送り",
           "Push": "0 dBにリセット"
+        }
+      }
+    },
+    {
+      "UUID": "com.frogmagical.heosm1.tone",
+      "Name": "Bass / Treble",
+      "Icon": "imgs/actions/tone",
+      "Tooltip": "ダイヤル回転で選択中のBass/Trebleを増減、押下でBass/Trebleを切替。本体へ保存。",
+      "Controllers": [
+        "Encoder"
+      ],
+      "PropertyInspectorPath": "ui/index.html",
+      "States": [
+        {
+          "Image": "imgs/actions/tone"
+        }
+      ],
+      "Encoder": {
+        "layout": "layouts/level.json",
+        "TriggerDescription": {
+          "Rotate": "Bass/Treble増減",
+          "Push": "Bass/Treble切替"
         }
       }
     },

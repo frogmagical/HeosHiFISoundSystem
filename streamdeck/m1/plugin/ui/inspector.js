@@ -16,7 +16,7 @@ function fields() {
   const tone = ['bass', 'treble'].includes(op);
   el('operationRow').hidden = !legacy;
   el('inputRow').hidden = !legacy || op !== 'input';
-  el('stepRow').hidden = !(['volume_up', 'volume_down'].includes(op) || (dial && (tone || op === 'volumeLimit' || definition.family === 'volume' || (legacy && op === 'mute'))));
+  el('stepRow').hidden = !(['volume_up', 'volume_down'].includes(op) || (dial && (tone || definition.id === 'tone' || op === 'volumeLimit' || definition.family === 'volume' || (legacy && op === 'mute'))));
   el('valueRow').hidden = !tone || dial;
   el('modeRow').hidden = dial || !['soundMode', 'digitalFilter'].includes(op);
   el('customIconRow').hidden = dial || !liveKeys.includes(definition.id);

@@ -56,7 +56,7 @@ export function staticIcon(id: string) {
     'heos-queue': g('queue'), 'spotify-connect': spotifyBody(), 'input-selector': g('input'),
     play: g('play'), pause: g('pause'), 'play-pause': g('playPause'), 'previous-track': g('previous'), 'next-track': g('next'),
     nowplaying: g('note'), 'current-input': g('input'), 'volume-limit': g('gauge'),
-    bass: waveBody('bass'), treble: waveBody('treble'), direct: g('direct'), 'bass-boost': waveBody('bass'),
+    bass: waveBody('bass'), treble: waveBody('treble'), direct: g('direct'), 'bass-boost': waveBody('bass'), tone: waveBody('bass'),
     'sound-mode': g('sliders'), 'digital-filter': g('filter'), control: g('sliders')
   };
   return map[id] ?? g('sliders');

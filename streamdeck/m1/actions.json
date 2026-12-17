@@ -221,6 +221,17 @@
     "help": "キーで指定値、ダイヤル回転でTrebleを増減。本体へ保存。書込は実機未検証。"
   },
   {
+    "id": "tone",
+    "name": "Bass / Treble",
+    "controllers": [
+      "Encoder"
+    ],
+    "glyph": "TONE",
+    "step": true,
+    "deviceSettings": true,
+    "help": "ダイヤル回転で選択中のBass/Trebleを増減、押下でBass/Trebleを切替。本体へ保存。"
+  },
+  {
     "id": "direct",
     "name": "Direct",
     "operation": "direct",
