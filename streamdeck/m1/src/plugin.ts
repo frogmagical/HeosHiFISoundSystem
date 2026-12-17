@@ -307,7 +307,7 @@ class M1Action extends SingletonAction<Settings> {
           } else if (instance.isDial() && this.definition.id === 'digital-filter') {
             // Filter layout: name (attention in red) and the applied filter centred; no status line.
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
-            await instance.setFeedback({ label: { value: attention ? `Sound Filter  ${attention}` : 'Sound Filter', color: attention ? '#ff5a5a' : '#ffffff' }, value: state ? (deviceSettings?.direct === true ? 'DIRECT' : display) : '--' });
+            await instance.setFeedback({ title: { value: attention ? `Sound Filter  ${attention}` : 'Sound Filter', color: attention ? '#ff5a5a' : '#ffffff' }, value: state ? (deviceSettings?.direct === true ? 'DIRECT' : display) : '--' });
           } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
           else if (instance.isKey() && !this.definition.legacy) {
             const body = this.keyBody(state, media, settingValue, display);
