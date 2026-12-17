@@ -14,6 +14,12 @@ export function waveBody(kind: 'bass' | 'treble', known = true) {
   for (let i = 0; i <= 96; i++) { const x = 20 + i * 104 / 96; points.push(`${x.toFixed(1)} ${(72 - amplitude * Math.sin(2 * Math.PI * periods * i / 96)).toFixed(1)}`); }
   return stroke(known ? '#ffffff' : '#6b6b6b', `M${points.join('L')}`);
 }
+// Bass / Treble: a chirp from the slow Bass wave (left) to the fast Treble wave (right).
+export function toneBody(known = true) {
+  const points: string[] = [];
+  for (let i = 0; i <= 160; i++) { const t = i / 160, x = 20 + t * 104; points.push(`${x.toFixed(1)} ${(72 - 28 * Math.sin(2 * Math.PI * (0.5 * t + 1.75 * t * t))).toFixed(1)}`); }
+  return stroke(known ? '#ffffff' : '#6b6b6b', `M${points.join('L')}`);
+}
 
 // Keypad icons: same 144 viewBox, stroke and padding; transparent background (no rect).
 // Icons carry no text: names and values go to the Stream Deck title.
@@ -56,7 +62,7 @@ export function staticIcon(id: string) {
     'heos-queue': g('queue'), 'spotify-connect': spotifyBody(), 'input-selector': g('input'),
     play: g('play'), pause: g('pause'), 'play-pause': g('playPause'), 'previous-track': g('previous'), 'next-track': g('next'),
     nowplaying: g('note'), 'current-input': g('input'), 'volume-limit': g('gauge'),
-    bass: waveBody('bass'), treble: waveBody('treble'), direct: g('direct'), 'bass-boost': waveBody('bass'), tone: waveBody('bass'),
+    bass: waveBody('bass'), treble: waveBody('treble'), direct: g('direct'), 'bass-boost': waveBody('bass'), tone: toneBody(),
     'sound-mode': g('sliders'), 'digital-filter': g('filter'), control: g('sliders')
   };
   return map[id] ?? g('sliders');
