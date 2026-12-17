@@ -2,7 +2,7 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "com.frogmagical.heosm1",
   "Name": "HEOS M1",
-  "Version": "0.3.8.0",
+  "Version": "0.3.9.0",
   "Author": "HeosHiFISoundSystem contributors",
   "Description": "MODEL M1 controls, playback, now playing and device settings.",
   "Category": "HEOS M1",

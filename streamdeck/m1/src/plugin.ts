@@ -3,6 +3,7 @@ import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Co
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
 import { SpotifyClient, readSpotify, type SpotifyStore } from './spotify.js';
+import { SystemMediaWatcher } from './system-media.js';
 import { GREY, WHITE, glyph, inputGlyph, speakerBody, spotifyBody, svgDocument, toneBody, waveBody } from './icons.js';
 type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string; customIcon?: boolean };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
@@ -273,8 +274,9 @@ class M1Action extends SingletonAction<Settings> {
       for (const instance of this.actions) {
         const settings = this.effective(this.settings.get(instance.id), instance.id), state = shown(), media = (state?.amplifier.media || {}) as Record<string, unknown>;
         const operation = settings.operation || 'play_pause', volume = feedback(state, config, controller?.provisionalVolume());
-        const play = state?.amplifier.playState === 'play' ? '再生中' : state?.amplifier.playState === 'pause' ? '一時停止' : state?.amplifier.playState === 'stop' ? '停止' : '--';
-        const title = String(media.song || media.station || sourceLabel()), artist = String(media.artist || ''), album = String(media.album || '');
+        const pc = this.family === 'nowplaying' ? pcMedia(state) : null;
+        const play = pc ? ({ Playing: '再生中', Paused: '一時停止' } as Record<string, string>)[pc.status] ?? '停止' : state?.amplifier.playState === 'play' ? '再生中' : state?.amplifier.playState === 'pause' ? '一時停止' : state?.amplifier.playState === 'stop' ? '停止' : '--';
+        const title = pc ? pc.title : String(media.song || media.station || sourceLabel()), artist = pc ? pc.artist : String(media.artist || ''), album = pc ? pc.album : String(media.album || '');
         const settingValue = levelTargets.get(operation as 'bass') ?? deviceSettings?.[operation as keyof DeviceSettings];
         const display = ['bass', 'treble'].includes(operation) ? (typeof settingValue === 'number' ? `${settingValue > 0 ? '+' : ''}${settingValue} dB` : '--')
           : operation === 'volumeLimit' ? (settingValue === LIMIT_OFF ? 'OFF' : typeof settingValue === 'number' ? String(settingValue) : '--')
@@ -286,11 +288,11 @@ class M1Action extends SingletonAction<Settings> {
         const actionTitle = this.definition.legacy ? operations[operation] || operation : this.definition.name;
         // Fixed-icon keys are handed to their manifest/user image once, not on every state change.
         const fixed = instance.isKey() && !this.definition.legacy && ['volume-up', 'volume-down', 'play', 'pause', 'previous-track', 'next-track'].includes(this.definition.id);
-        const signature = JSON.stringify(fixed ? ['fixed', settings] : [this.family, settings, volume, title, artist, album, media.image_url, display, play, deviceSettings?.direct]);
+        const signature = JSON.stringify(fixed ? ['fixed', settings] : [this.family, settings, volume, title, artist, album, media.image_url, display, play, deviceSettings?.direct, pc?.image?.slice(-64)]);
         if (this.rendered.get(instance.id) === signature) continue;
         try {
           if (this.family === 'nowplaying') {
-            const image = state ? await cover(String(media.image_url || ''), JSON.stringify([title, artist, album, media.mid])) : undefined;
+            const image = pc ? pc.image : state ? await cover(String(media.image_url || ''), JSON.stringify([title, artist, album, media.mid])) : undefined;
             if (state && (shown()?.generation !== state.generation || JSON.stringify(shown()?.amplifier.media) !== JSON.stringify(state.amplifier.media))) continue;
             if (instance.isDial()) await instance.setFeedback({ cover: image || `imgs/actions/${this.definition.id}.svg`, title, artist, album, status: state ? `${sourceLabel()} · ${play}` : '接続・状態確認中' });
             else if (instance.isKey()) await this.key(instance, settings, image || icon(glyph('note', state ? WHITE : GREY)), image ? '' : state ? title : '--');
@@ -327,8 +329,8 @@ class M1Action extends SingletonAction<Settings> {
     }).catch(error => { this.pending = false; logFailure('render', error); });
     return this.rendering;
   }
-  override async onWillAppear(ev: WillAppearEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await configuration; maybeReadDeviceSettings(); await this.render(); }
-  override onWillDisappear(ev: WillDisappearEvent<Settings>) { this.settings.delete(ev.action.id); this.rendered.delete(ev.action.id); }
+  override async onWillAppear(ev: WillAppearEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await configuration; maybeReadDeviceSettings(); syncSystemMedia(); await this.render(); }
+  override onWillDisappear(ev: WillDisappearEvent<Settings>) { this.settings.delete(ev.action.id); this.rendered.delete(ev.action.id); setTimeout(syncSystemMedia, 0); }
   override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await this.render(); }
   override async onDialRotate(ev: DialRotateEvent<Settings>) {
     if (this.definition.readOnly) return;
@@ -387,7 +389,12 @@ function maybeReadDeviceSettings() {
   settingsReadGeneration = state.generation;
   void refreshDeviceSettings().then(renderAll).catch(error => logFailure('device_settings', error));
 }
-async function renderAll() { await Promise.all(actions.map(instance => instance.render())); }
+// Optical input carries no metadata in HEOS: Now Playing then shows this PC's media session (SMTC).
+const systemMedia = new SystemMediaWatcher(() => void renderAll(), error => logFailure('system_media', error));
+const optical = (state: ReturnType<typeof shown>) => !!state && String((state.amplifier.media as Record<string, unknown> | undefined)?.mid || '').startsWith('inputs/optical');
+const pcMedia = (state: ReturnType<typeof shown>) => optical(state) ? systemMedia.current : null;
+function syncSystemMedia() { systemMedia.watch(optical(shown()) && actions.some(instance => instance.family === 'nowplaying' && [...instance.actions].length > 0)); }
+async function renderAll() { syncSystemMedia(); await Promise.all(actions.map(instance => instance.render())); }
 function fatal(context: string, error: unknown) {
   try { streamDeck.logger.error(`HEOS ${context}`, error); } catch {}
   void (async () => { try { await controller?.stop(); } finally { process.exit(1); } })();

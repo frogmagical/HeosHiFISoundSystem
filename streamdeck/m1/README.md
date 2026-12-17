@@ -37,6 +37,7 @@ v0.3.7.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 
 - キーは背景透過・白線画のSVG。アイコンは文字を含まず、名称・現在値はStream Deckのタイトル（下揃え）で表示する。
 - 状態連動キー: Mute（ミュート時は赤×）、Play / Pause（次の操作を表示）、入力（選択中は白、他はグレー）、HEOS Queue（キュー項目の再生中だけ白）、Direct / Bass Boost（ON白 / OFFグレー）、Bass / Treble / Sound Mode / Digital Filter / Volume Limit / Current Input（現在値をタイトルに表示）、Now Playing（アート優先、なければ曲名）。
+- Now Playingは光デジタル入力中、このPCのWindows再生中メディア情報（SMTC）を表示する（HEOSは光デジタルの曲情報を持たないため）。非表示のPowerShell子プロセスで1秒ごとに取得し、条件外では停止する。
 - 固定アイコンのキー（音量±、再生、一時停止、曲送り）は描画せず、manifest標準またはユーザー設定のアイコン・タイトルを表示する。
 - 状態連動キーで「カスタムアイコン」をオンにすると、動的表示を止めてユーザー設定のアイコンとタイトルを使う。表示中はプラグインの描画がユーザー設定より優先されるため、どちらかを選ぶ方式。
 
