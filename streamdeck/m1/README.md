@@ -17,6 +17,7 @@ v0.3.7.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 | 表示 | Now Playing / Current Input | 表示専用 | 表示専用 |
 | 本体設定 | Volume Limit | 現在値表示（押して再取得） | 回転で20〜95%を増減、押下でON/OFF |
 | 本体設定 | Bass / Treble | 指定値（-5〜+5 dB）を設定 | 回転で増減、押下で0 dB |
+| 本体設定 | Bass / Treble（統合） | — | 回転で選択中のトーンを増減、押下でBass/Treble切替（見出しが追従） |
 | 本体設定 | Direct / Bass Boost | ON/OFF切替 | – |
 | 本体設定 | Sound Mode | 選択値を設定（未選択なら順送り） | 回転で順送り |
 | 本体設定 | Digital Filter | 選択値を設定（未選択なら順送り） | 右で順送り・左で逆送り（端で折り返し）、押下でDirect ON/OFF。タッチ表示は見出し「Sound Filter」、適用中フィルター（Direct時はDIRECT）を中央に表示 |
@@ -29,7 +30,7 @@ v0.3.7.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 - ダイヤル回転はticks×操作幅（1〜5）で一つの目標値へ集約し、最初の送信は即時、以降は最小15ms間隔で送る。1回の書き込みの上昇は最大+10で、残りは次回へ持ち越す。
 - 回転中は目標値を暫定表示し、set_volume後のHEOSイベントで確定する（前後のget_volumeは行わない）。通知が1.5秒届かない場合、外部操作、切断時は暫定値を破棄して機器状態を表示する。切断中の操作は破棄し、再送しない。
 - Volumeのタッチ表示はSDK標準レイアウト$B1。Bass/Trebleは同じ配置の独自レイアウトで、中央基準バーを表示する。未接続・操作無効はタイトルを赤で表示。
-- Bass/Trebleダイヤルの回転は120msで集約して書き込む。
+- Bass/Treble/Volume Limitダイヤルの書き込み間隔はVolumeと同じ（前回送信から15ms経過で即送信、送信中の回転は集約）。
 - ダイヤルのタッチ表示の見出しはSDKのtitle欄。Stream Deckで「タイトルを表示」をオフにしたダイヤルでは見出しが隠れる。
 
 ## アイコン
@@ -63,7 +64,7 @@ HEOS CLIではSpotify Connectを開始・再開できない（Spotify Connectは
 - 光デジタル、HDMI（inputs/tv）、アナログを実機が列挙。Bluetoothは列挙されず切替未対応。
 - HEOSは独立した物理入力ではない。HEOS Queueは既存HEOSキューの再開専用で、Spotify Connectへは戻らない（Spotify Connectアクションを使う）。
 - 再生/一時停止、次/前はソース依存。物理入力や一部ストリーミングでは効かない場合がある。
-- 本体設定の読み取りは実機で成功。書き込みはDigital Filter切替とDirect切替をユーザーが実機確認（v0.3.6）、Bass/Treble・Bass Boost・Sound Modeはモックのみ。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
+- 本体設定の読み取りは実機で成功。書き込みはDigital Filter切替とDirect切替をユーザーが実機確認（v0.3.6）、Bass/Treble（統合ダイヤル経由）とVolume Limitはユーザーがv0.3.7〜0.3.8で実機確認、Bass Boost・Sound Modeはモックのみ。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
 - Volume LimitはHEOSアプリと同じくON=20〜95%、OFF=100（実機読取で確認）。通常音量0〜100とは独立で、通常音量を制限・換算しない。
 - 電源/スタンバイ、EQプリセット、Dialog Enhancer/Night Modeは制御方法が未確認のため未対応。
 - EQ等の外部変更は自動同期せず、上記の更新操作か本体設定操作後に再取得する。音量/ミュート/再生/曲情報はHEOSイベントで同期する。
