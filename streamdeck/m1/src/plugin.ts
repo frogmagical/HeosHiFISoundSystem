@@ -16,14 +16,19 @@ const spotify = new SpotifyClient(readSpotify(undefined), async store => { await
 const SPOTIFY_SID = '4'; // HEOS CLI source id of Spotify (spec value).
 async function persist(store: SpotifyStore = spotify.state) { await streamDeck.settings.setGlobalSettings({ ...config, spotify: store }); }
 // Provisional Bass/Treble targets: dial ticks aggregate here and are written as one value.
-const levelTargets = new Map<'bass' | 'treble', number>();
+const levelTargets = new Map<'bass' | 'treble' | 'volumeLimit', number>();
+// Volume Limit as the HEOS app shows it: ON = 20..95 %, OFF = 100 (device value). The last ON value is restored by push.
+const levelRange = (op: string): [number, number] => op === 'volumeLimit' ? [20, 95] : [-5, 5];
+const LIMIT_OFF = 100;
+let lastLimit = 50;
+const limitOn = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 20 && (v as number) <= 95;
 let levelTimer: ReturnType<typeof setTimeout> | undefined;
 let settingsReadGeneration = -1;
 const stepOf = (s: Settings = {}) => Number.isInteger(s.step) && s.step! >= 1 && s.step! <= 5 ? s.step! : 1;
 const operations: Record<string, string> = {
   play_pause: '再生 / 一時停止', play: '再生', pause: '一時停止', next: '次の曲', previous: '前の曲',
   input: '入力切替', input_cycle: '入力を順送り', heos: 'HEOSキュー再開', mute: 'ミュート', volume_up: '音量＋', volume_down: '音量－',
-  bass: 'Bass', treble: 'Treble', direct: 'Direct', bassBoost: 'Bass Boost', soundMode: 'サウンドモード', digitalFilter: 'デジタルフィルター', volumeLimit: '本体Volume Limit（表示）'
+  bass: 'Bass', treble: 'Treble', direct: 'Direct', bassBoost: 'Bass Boost', soundMode: 'サウンドモード', digitalFilter: 'デジタルフィルター', volumeLimit: '本体Volume Limit'
 };
 function logFailure(where: string, error: unknown, command?: string) {
   streamDeck.logger.warn(`HEOS ${where}`, { code: failureCode(error), command, message: error instanceof Error ? error.message : String(error), stack: error instanceof Error ? error.stack : undefined });
@@ -55,6 +60,7 @@ async function refreshDeviceSettings() {
   const observed = await client.read();
   if (active !== controller || generation !== active!.device().generation) throw new Error('接続変更');
   deviceSettings = observed;
+  if (limitOn(observed.volumeLimit)) lastLimit = observed.volumeLimit;
   for (const message of observed.errors) logFailure('device_settings_read', new Error(message));
   return observed;
 }
@@ -114,6 +120,11 @@ async function changeSetting(operation: string, settings: Settings, direction?: 
   if (operation === 'bass' || operation === 'treble') {
     const observed = current[operation]; if (observed === null) return false;
     next = direction ? Math.max(-5, Math.min(5, observed + Math.sign(direction) * stepOf(settings))) : settings.value ?? 0;
+  } else if (operation === 'volumeLimit') {
+    // Device Volume Limit (ON 20..95 / OFF 100); independent of the normal HEOS volume. Only an explicit target is written.
+    if (current.volumeLimit === null || !(limitOn(settings.value) || settings.value === LIMIT_OFF)) return false;
+    next = settings.value!;
+    if (next === current.volumeLimit) return false;
   } else if (operation === 'direct' || operation === 'bassBoost') {
     if (current[operation] === null) return false; next = direction ? direction > 0 : !current[operation];
   } else if (operation === 'soundMode' || operation === 'digitalFilter') {
@@ -132,10 +143,12 @@ async function changeSetting(operation: string, settings: Settings, direction?: 
   return ok;
   } finally { settingBusy = false; }
 }
-function setLevel(operation: 'bass' | 'treble', value: (current: number) => number) {
+function setLevel(operation: 'bass' | 'treble' | 'volumeLimit', value: (current: number) => number) {
   const current = levelTargets.get(operation) ?? deviceSettings?.[operation];
   if (!controller || !config.writesEnabled || !known() || typeof current !== 'number') return false;
-  levelTargets.set(operation, Math.max(-5, Math.min(5, value(current))));
+  if (operation === 'volumeLimit' && !limitOn(current)) return false; // OFF: turn it on with push first
+  const [low, high] = levelRange(operation) as [number, number];
+  levelTargets.set(operation, Math.max(low, Math.min(high, value(current))));
   void renderAll(); scheduleLevels(); return true;
 }
 function scheduleLevels(delay = 120) {
@@ -162,6 +175,7 @@ async function execute(settings: Settings, direction?: number): Promise<boolean>
   const active = controller;
   const operation = settings.operation || 'play_pause';
   try {
+    if (operation === 'volumeLimit' && direction) return setLevel('volumeLimit', current => current + direction * stepOf(settings));
     if (operation === 'volumeLimit') { await refreshDeviceSettings(); await renderAll(); return true; }
     if (operation === 'volume_up' || operation === 'volume_down') return active.rotate(direction ?? (operation === 'volume_up' ? 1 : -1), stepOf(settings));
     if (operation === 'mute') return direction ? active.rotate(direction, stepOf(settings)) : active.toggleMute();
@@ -230,7 +244,7 @@ class M1Action extends SingletonAction<Settings> {
       case 'heos-queue': return { body: glyph('queue', tone(!!state && !['1027', SPOTIFY_SID].includes(String(media.sid)) && /^\d+$/.test(String(media.qid ?? '')))), title: 'HEOS' };
       case 'spotify-connect': return { body: spotifyBody(tone(!!state && String(media.sid) === SPOTIFY_SID)), title: 'SPOTIFY' };
       case 'current-input': return state ? { body: glyph(inputGlyph(String(media.mid || ''))), title: sourceLabel() } : { body: glyph('input', GREY), title: '--' };
-      case 'volume-limit': { const ok = !!state && typeof deviceSettings?.volumeLimit === 'number'; return { body: glyph('gauge', tone(ok)), title: `LIMIT ${ok ? deviceSettings!.volumeLimit : '--'}` }; }
+      case 'volume-limit': { const ok = !!state && typeof deviceSettings?.volumeLimit === 'number'; return { body: glyph('gauge', tone(ok)), title: `LIMIT ${ok ? (deviceSettings!.volumeLimit === LIMIT_OFF ? 'OFF' : deviceSettings!.volumeLimit) : '--'}` }; }
       case 'bass': case 'treble': { const ok = !!state && typeof value === 'number'; return { body: waveBody(id, ok), title: ok ? display : '--' }; }
       case 'direct': return { body: glyph('direct', tone(!!state && value === true)), title: 'DIRECT' };
       case 'bass-boost': return { body: waveBody('bass', !!state && value === true), title: 'BOOST' };
@@ -258,7 +272,7 @@ class M1Action extends SingletonAction<Settings> {
         const title = String(media.song || media.station || sourceLabel()), artist = String(media.artist || ''), album = String(media.album || '');
         const settingValue = levelTargets.get(operation as 'bass') ?? deviceSettings?.[operation as keyof DeviceSettings];
         const display = ['bass', 'treble'].includes(operation) ? (typeof settingValue === 'number' ? `${settingValue > 0 ? '+' : ''}${settingValue} dB` : '--')
-          : operation === 'volumeLimit' ? String(deviceSettings?.volumeLimit ?? '--')
+          : operation === 'volumeLimit' ? (settingValue === LIMIT_OFF ? 'OFF' : typeof settingValue === 'number' ? String(settingValue) : '--')
           : ['direct', 'bassBoost'].includes(operation) ? (typeof settingValue === 'boolean' ? settingValue ? 'ON' : 'OFF' : '--')
           : ['soundMode', 'digitalFilter'].includes(operation) ? String(settingValue || '--')
           : operation === 'mute' ? (state?.amplifier.mute === 'on' ? 'ON' : state?.amplifier.mute === 'off' ? 'OFF' : '--')
@@ -279,6 +293,12 @@ class M1Action extends SingletonAction<Settings> {
             // Built-in $B1: title / icon / value / indicator, the same layout as the standard volume dial.
             await instance.setFeedback({ title: { value: volume.status ? `MODEL M1  ${volume.status}` : 'MODEL M1', color: volume.status ? '#ff5a5a' : '#ffffff' }, icon: icon(speakerBody(volume.mute, !!state), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
             await instance.setImage(icon(speakerBody(volume.mute, !!state && config.writesEnabled)));
+          } else if (instance.isDial() && this.definition.id === 'volume-limit') {
+            // Built-in $B1, same look as the Volume dial: the device Volume Limit 0..100.
+            const limit = state && typeof settingValue === 'number' ? settingValue : null;
+            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
+            await instance.setFeedback({ title: { value: attention ? `Volume Limit  ${attention}` : 'Volume Limit', color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(glyph('gauge', state ? WHITE : GREY), 48), value: limit === null ? '--' : limit === LIMIT_OFF ? 'OFF' : String(limit), indicator: { value: limit ?? 0 } });
+            await instance.setImage(icon(glyph('gauge', !!state && config.writesEnabled ? WHITE : GREY)));
           } else if (instance.isDial() && this.level()) {
             const level = state && typeof settingValue === 'number' ? settingValue : null;
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = this.definition.id as 'bass';
@@ -314,6 +334,8 @@ class M1Action extends SingletonAction<Settings> {
   private async press(settings: Settings) { return this.family === 'volume' ? controller?.toggleMute() : execute(this.effective(settings)); }
   override async onDialUp(ev: DialUpEvent<Settings>) {
     if (this.level()) { if (!setLevel(this.definition.id as 'bass', () => 0)) await ev.action.showAlert(); return; }
+    // Volume Limit dial push: OFF (100) <-> ON at the last observed ON value.
+    if (this.definition.id === 'volume-limit') { const v = deviceSettings?.volumeLimit; levelTargets.delete('volumeLimit'); if (typeof v !== 'number' || !await changeSetting('volumeLimit', { value: v === LIMIT_OFF ? lastLimit : LIMIT_OFF })) await ev.action.showAlert(); return; }
     // Digital Filter dial push toggles Direct mode.
     if (this.definition.id === 'digital-filter') { if (!await changeSetting('direct', {})) await ev.action.showAlert(); return; }
     if (this.definition.readOnly || (!this.definition.legacy && this.family !== 'volume')) return; if (!await this.press(ev.payload.settings || this.settings.get(ev.action.id) || {})) await ev.action.showAlert(); }

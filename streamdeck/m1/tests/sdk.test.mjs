@@ -51,7 +51,7 @@ test('official SDK registration, unknown display, dial events and persisted sett
   await until(() => first.messages.some(m => m.event === 'showAlert' && m.context === 'synthetic-control'));
   first.send('willAppear', { settings: {}, coordinates: { column: 2, row: 0 }, controller: 'Encoder', isInMultiAction: false }, 'com.frogmagical.heosm1.nowplaying', 'synthetic-media');
   await until(() => first.messages.some(m => m.event === 'setFeedback' && m.context === 'synthetic-media' && m.payload.title === '--'));
-  const displays = ['nowplaying', 'current-input', 'volume-limit'];
+  const displays = ['nowplaying', 'current-input'];
   for (const id of displays) {
     const selectedAction = `com.frogmagical.heosm1.${id}`, selectedContext = `display-${id}`;
     first.send('willAppear', { settings: {}, controller: 'Encoder', coordinates: { column: 0, row: 0 }, isInMultiAction: false }, selectedAction, selectedContext);

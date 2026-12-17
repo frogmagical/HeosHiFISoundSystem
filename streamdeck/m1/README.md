@@ -1,6 +1,6 @@
 # MODEL M1 Stream Deckプラグイン
 
-v0.3.6.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPをSDKのNodeプロセス内で処理し、追加の常駐アプリは不要。
+v0.3.7.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPをSDKのNodeプロセス内で処理し、追加の常駐アプリは不要。
 
 ## アクション（24種類）
 
@@ -14,7 +14,8 @@ v0.3.6.0。Marantz MODEL M1専用。HEOS CLI（TCP 1255）、SSDP、UPnP/SOAPを
 | 入力 | Spotify Connect | Spotifyの再生先を選択済みデバイス（M1）へ切り替えて再生（Spotify Web API） | – |
 | 入力 | Input Selector | – | 回転で入力を順送り/逆送り |
 | 再生 | Play、Pause、Play / Pause、Previous Track、Next Track | 再生操作 | – |
-| 表示 | Now Playing / Current Input / Volume Limit | 表示専用 | 表示専用 |
+| 表示 | Now Playing / Current Input | 表示専用 | 表示専用 |
+| 本体設定 | Volume Limit | 現在値表示（押して再取得） | 回転で20〜95%を増減、押下でON/OFF |
 | 本体設定 | Bass / Treble | 指定値（-5〜+5 dB）を設定 | 回転で増減、押下で0 dB |
 | 本体設定 | Direct / Bass Boost | ON/OFF切替 | – |
 | 本体設定 | Sound Mode | 選択値を設定（未選択なら順送り） | 回転で順送り |
@@ -62,7 +63,7 @@ HEOS CLIではSpotify Connectを開始・再開できない（Spotify Connectは
 - HEOSは独立した物理入力ではない。HEOS Queueは既存HEOSキューの再開専用で、Spotify Connectへは戻らない（Spotify Connectアクションを使う）。
 - 再生/一時停止、次/前はソース依存。物理入力や一部ストリーミングでは効かない場合がある。
 - 本体設定の読み取りは実機で成功。書き込みはDigital Filter切替とDirect切替をユーザーが実機確認（v0.3.6）、Bass/Treble・Bass Boost・Sound Modeはモックのみ。現在の機器が列挙するサウンドモードはSTEREOのみ、フィルターはFILTER_1/FILTER_2。推測した値は送らない。
-- Volume Limitは読取/表示のみ。値域と意味が未確定のため変更は未対応。
+- Volume LimitはHEOSアプリと同じくON=20〜95%、OFF=100（実機読取で確認）。通常音量0〜100とは独立で、通常音量を制限・換算しない。
 - 電源/スタンバイ、EQプリセット、Dialog Enhancer/Night Modeは制御方法が未確認のため未対応。
 - EQ等の外部変更は自動同期せず、上記の更新操作か本体設定操作後に再取得する。音量/ミュート/再生/曲情報はHEOSイベントで同期する。
 - アートは機器が返すURLから取得するため、音源によってはインターネット接続が必要。

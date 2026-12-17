@@ -116,6 +116,12 @@ export class DeviceSettingsClient {
       await this.call('RenderingControl', action, { InstanceID: 0, Channel: 'Master', [name === 'bass' ? 'DesiredBass' : 'DesiredTreble']: Number(next) + 5 }, verify);
       return;
     }
+    if (name === 'volumeLimit') {
+      // HEOS app: ON = 20..95 %, OFF = 100.
+      if (!Number.isInteger(next) || !((Number(next) >= 20 && Number(next) <= 95) || Number(next) === 100)) throw new Error('Volume Limit must be 20..95 or 100 (off)');
+      await this.call('ACT', 'SetVolumeLimit', { VolumeLimit: Number(next) }, verify);
+      return;
+    }
     // Read-modify-write preserves unrelated settings in the device's AudioConfig.
     if (!['direct', 'bassBoost', 'soundMode', 'digitalFilter'].includes(name)) throw new Error('Unsupported device setting');
     const audio = parseXml(value(await this.call('ACT', 'GetAudioConfig'), 'AudioConfig')).children[0];

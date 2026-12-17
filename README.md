@@ -4,7 +4,7 @@ Marantz MODEL M1専用のStream Deckプラグインを開発し、個人利用�
 
 ## 現在地
 
-- Version: v0.3.6.0（2026-12-16）
+- Version: v0.3.7.0（2026-12-17）
 - プラグインは開発者のStream Deck / Stream Deck +へ導入済みで、日常利用中です。
 - 初期の個人開発はv0.3.5.0で一区切り。次回の優先事項は [ロードマップ](docs/roadmap.md) のB節を参照してください。
 
@@ -34,8 +34,8 @@ Marantz MODEL M1専用のStream Deckプラグインを開発し、個人利用�
 | 音量制御 | Volume（ダイヤル）、Mute、Volume Up、Volume Down |
 | 入力制御 | Optical、HDMI、Analog、HEOS Queue、Spotify Connect、Input Selector（ダイヤル） |
 | 再生制御 | Play、Pause、Play / Pause、Previous Track、Next Track |
-| 情報表示 | Now Playing、Current Input、Volume Limit |
-| 本体設定 | Bass、Treble、Direct、Bass Boost、Sound Mode、Digital Filter |
+| 情報表示 | Now Playing、Current Input |
+| 本体設定 | Bass、Treble、Direct、Bass Boost、Sound Mode、Digital Filter、Volume Limit |
 
 旧汎用アクション（M1 Volume / M1 Control）は既存配置の互換用として非表示で残しています。
 
@@ -56,7 +56,7 @@ Marantz MODEL M1専用のStream Deckプラグインを開発し、個人利用�
 | --- | --- |
 | 実機動作確認済み | M1検出・照合・接続、音量0〜100とミュートの操作、iPhone等の外部操作との同期（v0.2.1）、入力一覧と本体設定の読み取り、Stream Deck再起動後の設定保持 |
 | 日常操作でユーザー確認 | Spotify Connectアクション（v0.3.6）、Digital Filter・Direct切替の書き込み（v0.3.6）、Spotify Connect再生中のHEOS Queue点灯（v0.3.5、v0.3.6で消灯に変更）、ダイヤル応答性（v0.3.2）、ダイヤルUI（v0.3.3）、キーアイコンの透過・状態連動表示（v0.3.4、配置したキーの範囲）、v0.3.5設定画面の初見確認 |
-| 自動テスト・模擬試験のみ | 本体設定の書き込み（Bass/Treble、Bass Boost、Sound Mode）、通信断・再接続時の操作破棄と非再送 |
+| 自動テスト・模擬試験のみ | 本体設定の書き込み（Bass/Treble、Bass Boost、Sound Mode、Volume Limit）、通信断・再接続時の操作破棄と非再送 |
 | 未検証 | v0.3.5設定画面の継続的な使用感、長時間耐久 |
 
 本体設定の書き込みは実機での動作を保証していません。

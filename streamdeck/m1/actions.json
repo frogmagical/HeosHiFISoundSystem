@@ -188,9 +188,9 @@
       "Encoder"
     ],
     "glyph": "LIM",
-    "readOnly": true,
     "deviceSettings": true,
-    "help": "本体Volume Limitを読み取り表示。変更や通常音量の制限はしません。"
+    "help": "ダイヤル回転で本体Volume Limit（20〜95%）を増減、押下でON/OFF。キーは現在値表示（押して再取得）。通常音量とは独立。",
+    "step": true
   },
   {
     "id": "bass",
