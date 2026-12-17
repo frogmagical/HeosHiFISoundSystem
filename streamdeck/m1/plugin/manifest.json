@@ -342,7 +342,7 @@
         }
       ],
       "Encoder": {
-        "layout": "$B1",
+        "layout": "layouts/limit.json",
         "TriggerDescription": {
           "Rotate": "Volume Limit増減",
           "Push": "ON/OFF切替"
