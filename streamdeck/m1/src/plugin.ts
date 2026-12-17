@@ -22,7 +22,7 @@ const levelRange = (op: string): [number, number] => op === 'volumeLimit' ? [20,
 const LIMIT_OFF = 100;
 let lastLimit = 50;
 const limitOn = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 20 && (v as number) <= 95;
-let levelTimer: ReturnType<typeof setTimeout> | undefined;
+let levelTimer: ReturnType<typeof setTimeout> | undefined, levelSent = 0;
 let settingsReadGeneration = -1;
 const stepOf = (s: Settings = {}) => Number.isInteger(s.step) && s.step! >= 1 && s.step! <= 5 ? s.step! : 1;
 const operations: Record<string, string> = {
@@ -151,19 +151,21 @@ function setLevel(operation: 'bass' | 'treble' | 'volumeLimit', value: (current:
   levelTargets.set(operation, Math.max(low, Math.min(high, value(current))));
   void renderAll(); scheduleLevels(); return true;
 }
-function scheduleLevels(delay = 120) {
-  if (!levelTimer) levelTimer = setTimeout(() => { levelTimer = undefined; void flushLevels(); }, delay);
+// Same pacing as the Volume dial: send as soon as the minimum interval since the last send has passed (ticks aggregate meanwhile).
+function scheduleLevels() {
+  if (!levelTimer) levelTimer = setTimeout(() => { levelTimer = undefined; void flushLevels(); }, Math.max(0, (controller?.intervalMs ?? 15) - (Date.now() - levelSent)));
 }
 async function flushLevels() {
   if (settingBusy) return scheduleLevels();
   const entry = levelTargets.entries().next().value;
   if (!entry) return;
   const [operation, target] = entry;
+  levelSent = Date.now();
   const ok = deviceSettings?.[operation] === target || await changeSetting(operation, { value: target });
   // On failure the provisional value is discarded and the device value is shown again.
   if (!ok || levelTargets.get(operation) === target) levelTargets.delete(operation);
   await renderAll();
-  if (levelTargets.size) scheduleLevels(0);
+  if (levelTargets.size) scheduleLevels();
 }
 async function execute(settings: Settings, direction?: number): Promise<boolean> {
   if (settings.operation === 'spotify') {
