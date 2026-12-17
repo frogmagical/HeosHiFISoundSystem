@@ -34,7 +34,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume-dial"
+          "Image": "imgs/actions/volume-dial",
+          "Title": "MODEL M1"
         }
       ],
       "Encoder": {
@@ -184,7 +185,8 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/input-selector"
+          "Image": "imgs/actions/input-selector",
+          "Title": "Input"
         }
       ],
       "Encoder": {
@@ -313,7 +315,8 @@
       "States": [
         {
           "Image": "imgs/actions/current-input",
-          "TitleAlignment": "bottom"
+          "TitleAlignment": "bottom",
+          "Title": "Current Input"
         }
       ],
       "Encoder": {
@@ -338,7 +341,8 @@
       "States": [
         {
           "Image": "imgs/actions/volume-limit",
-          "TitleAlignment": "bottom"
+          "TitleAlignment": "bottom",
+          "Title": "Volume Limit"
         }
       ],
       "Encoder": {
@@ -362,7 +366,8 @@
       "States": [
         {
           "Image": "imgs/actions/bass",
-          "TitleAlignment": "bottom"
+          "TitleAlignment": "bottom",
+          "Title": "Bass"
         }
       ],
       "Encoder": {
@@ -386,7 +391,8 @@
       "States": [
         {
           "Image": "imgs/actions/treble",
-          "TitleAlignment": "bottom"
+          "TitleAlignment": "bottom",
+          "Title": "Treble"
         }
       ],
       "Encoder": {
@@ -442,7 +448,8 @@
       "States": [
         {
           "Image": "imgs/actions/sound-mode",
-          "TitleAlignment": "bottom"
+          "TitleAlignment": "bottom",
+          "Title": "Sound Mode"
         }
       ],
       "Encoder": {
@@ -466,7 +473,8 @@
       "States": [
         {
           "Image": "imgs/actions/digital-filter",
-          "TitleAlignment": "bottom"
+          "TitleAlignment": "bottom",
+          "Title": "Sound Filter"
         }
       ],
       "Encoder": {

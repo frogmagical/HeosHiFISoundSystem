@@ -1,4 +1,4 @@
-import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent, type DidReceiveSettingsEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent, type TitleParametersDidChangeEvent } from '@elgato/streamdeck';
+import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent, type DidReceiveSettingsEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent } from '@elgato/streamdeck';
 import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
@@ -291,24 +291,22 @@ class M1Action extends SingletonAction<Settings> {
             else if (instance.isKey()) await this.key(instance, settings, image || icon(glyph('note', state ? WHITE : GREY)), image ? '' : state ? title : '--');
           } else if (instance.isDial() && this.family === 'volume') {
             // Built-in $B1: title / icon / value / indicator, the same layout as the standard volume dial.
-            await instance.setFeedback({ title: { value: volume.status ? `MODEL M1  ${volume.status}` : 'MODEL M1', color: volume.status ? '#ff5a5a' : '#ffffff' }, icon: icon(speakerBody(volume.mute, !!state), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
+            await instance.setFeedback({ icon: icon(speakerBody(volume.mute, !!state && config.writesEnabled), 48), value: volume.level === null ? '--' : `${volume.level}%`, indicator: { value: volume.level ?? 0 } });
             await instance.setImage(icon(speakerBody(volume.mute, !!state && config.writesEnabled)));
           } else if (instance.isDial() && this.definition.id === 'volume-limit') {
             // Built-in $B1, same look as the Volume dial: the device Volume Limit 0..100.
             const limit = state && typeof settingValue === 'number' ? settingValue : null;
-            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
-            await instance.setFeedback({ title: { value: attention ? `Volume Limit  ${attention}` : 'Volume Limit', color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(glyph('gauge', state ? WHITE : GREY), 48), value: limit === null ? '--' : limit === LIMIT_OFF ? 'OFF' : String(limit), indicator: { value: limit ?? 0 } });
+            await instance.setFeedback({ icon: icon(glyph('gauge', !!state && config.writesEnabled ? WHITE : GREY), 48), value: limit === null ? '--' : limit === LIMIT_OFF ? 'OFF' : String(limit), indicator: { value: limit ?? 0 } });
             await instance.setImage(icon(glyph('gauge', !!state && config.writesEnabled ? WHITE : GREY)));
           } else if (instance.isDial() && this.level()) {
             const level = state && typeof settingValue === 'number' ? settingValue : null;
-            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = this.definition.id as 'bass';
-            await instance.setFeedback({ title: { value: attention ? `${this.definition.name}  ${attention}` : this.definition.name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
+            const kind = this.definition.id as 'bass';
+            await instance.setFeedback({ icon: icon(waveBody(kind, !!state && config.writesEnabled), 48), value: display, bar: centreBar(level) });
             await instance.setImage(icon(waveBody(kind, !!state && config.writesEnabled)));
           } else if (instance.isDial() && this.definition.id === 'digital-filter') {
-            // Filter layout: name (attention in red) and the applied filter centred; no status line.
-            const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
-            await instance.setFeedback({ title: { value: attention ? `Sound Filter  ${attention}` : 'Sound Filter', color: attention ? '#ff5a5a' : '#ffffff' }, value: state ? (deviceSettings?.direct === true ? 'DIRECT' : display) : '--' });
-          } else if (instance.isDial()) await instance.setFeedback({ title: actionTitle, value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
+            // Filter layout: the applied filter centred; the heading is the Stream Deck title.
+            await instance.setFeedback({ value: state ? (deviceSettings?.direct === true ? 'DIRECT' : display) : '--' });
+          } else if (instance.isDial()) await instance.setFeedback({ ...(this.definition.legacy ? { title: actionTitle } : {}), value: state ? display : '--', status: state ? (this.definition.readOnly ? '表示専用' : config.writesEnabled ? sourceLabel() : '操作無効') : '接続・状態確認中' });
           else if (instance.isKey() && !this.definition.legacy) {
             const body = this.keyBody(state, media, settingValue, display);
             await this.key(instance, settings, body && icon(body.body), body?.title);
@@ -320,9 +318,6 @@ class M1Action extends SingletonAction<Settings> {
     return this.rendering;
   }
   override async onWillAppear(ev: WillAppearEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await configuration; maybeReadDeviceSettings(); await this.render(); }
-  // Toggling "Show title" resets the dial's title slot; redraw so the heading comes back. Dials only:
-  // a key's own setTitle also raises this event and must not loop.
-  override async onTitleParametersDidChange(ev: TitleParametersDidChangeEvent<Settings>) { if (!ev.action.isDial()) return; this.rendered.delete(ev.action.id); await this.render(); }
   override onWillDisappear(ev: WillDisappearEvent<Settings>) { this.settings.delete(ev.action.id); this.rendered.delete(ev.action.id); }
   override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await this.render(); }
   override async onDialRotate(ev: DialRotateEvent<Settings>) {
