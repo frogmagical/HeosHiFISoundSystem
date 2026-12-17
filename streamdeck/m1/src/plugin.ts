@@ -1,4 +1,4 @@
-import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent, type DidReceiveSettingsEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent } from '@elgato/streamdeck';
+import streamDeck, { action, SingletonAction, type DialRotateEvent, type DialUpEvent, type KeyUpEvent, type TouchTapEvent, type WillAppearEvent, type WillDisappearEvent, type DidReceiveSettingsEvent, type SendToPluginEvent, type PropertyInspectorDidAppearEvent, type TitleParametersDidChangeEvent } from '@elgato/streamdeck';
 import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Config, type Input } from './core.js';
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
@@ -320,6 +320,9 @@ class M1Action extends SingletonAction<Settings> {
     return this.rendering;
   }
   override async onWillAppear(ev: WillAppearEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await configuration; maybeReadDeviceSettings(); await this.render(); }
+  // Toggling "Show title" resets the dial's title slot; redraw so the heading comes back. Dials only:
+  // a key's own setTitle also raises this event and must not loop.
+  override async onTitleParametersDidChange(ev: TitleParametersDidChangeEvent<Settings>) { if (!ev.action.isDial()) return; this.rendered.delete(ev.action.id); await this.render(); }
   override onWillDisappear(ev: WillDisappearEvent<Settings>) { this.settings.delete(ev.action.id); this.rendered.delete(ev.action.id); }
   override async onDidReceiveSettings(ev: DidReceiveSettingsEvent<Settings>) { this.settings.set(ev.action.id, ev.payload.settings || {}); this.rendered.delete(ev.action.id); await this.render(); }
   override async onDialRotate(ev: DialRotateEvent<Settings>) {
