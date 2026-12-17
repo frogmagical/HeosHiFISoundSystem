@@ -3,7 +3,7 @@ import { M1Controller, defaults, feedback, normalize, scan, failureCode, type Co
 import { DeviceSettingsClient, descriptionLocation, type DeviceSettings } from './device-settings.js';
 import catalogue from '../actions.json' with { type: 'json' };
 import { SpotifyClient, readSpotify, type SpotifyStore } from './spotify.js';
-import { GREY, WHITE, glyph, inputGlyph, speakerBody, spotifyBody, svgDocument, waveBody } from './icons.js';
+import { GREY, WHITE, glyph, inputGlyph, speakerBody, spotifyBody, svgDocument, toneBody, waveBody } from './icons.js';
 type Settings = { operation?: string; input?: string; step?: number; value?: number; mode?: string; customIcon?: boolean };
 type Definition = { id: string; name: string; family?: string; operation?: string; input?: string; readOnly?: boolean; legacy?: boolean; deviceSettings?: boolean; controllers: string[]; glyph: string; help: string; step?: boolean; value?: boolean; mode?: boolean };
 let config: Config = { ...defaults }, controller: M1Controller | undefined;
@@ -309,8 +309,9 @@ class M1Action extends SingletonAction<Settings> {
             // Bass / Treble dial: the heading follows the tone being adjusted.
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効', kind = operation as 'bass';
             const name = this.definition.id === 'tone' ? operations[kind]! : this.definition.name;
-            await instance.setFeedback({ title: { value: attention ? `${name}  ${attention}` : name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
-            await instance.setImage(icon(waveBody(kind, !!state && config.writesEnabled)));
+            await instance.setFeedback({ title: { value: attention ? `${name}  ${attention}` : name, color: attention ? '#ff5a5a' : '#ffffff' }, icon: icon(this.definition.id === 'tone' ? toneBody(!!state) : waveBody(kind, !!state), 48), value: display, bar: centreBar(level) });
+            const lit = !!state && config.writesEnabled;
+            await instance.setImage(icon(this.definition.id === 'tone' ? toneBody(lit) : waveBody(kind, lit)));
           } else if (instance.isDial() && this.definition.id === 'digital-filter') {
             // Filter layout: name (attention in red) and the applied filter centred; no status line.
             const attention = !state ? '未接続' : config.writesEnabled ? '' : '操作無効';
