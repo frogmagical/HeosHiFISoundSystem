@@ -287,8 +287,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/nowplaying",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/nowplaying"
         }
       ],
       "Encoder": {
@@ -312,8 +311,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/current-input",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/current-input"
         }
       ],
       "Encoder": {
@@ -337,8 +335,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume-limit",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/volume-limit"
         }
       ],
       "Encoder": {
@@ -361,8 +358,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/bass",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/bass"
         }
       ],
       "Encoder": {
@@ -385,8 +381,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/treble",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/treble"
         }
       ],
       "Encoder": {
@@ -441,8 +436,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/sound-mode",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/sound-mode"
         }
       ],
       "Encoder": {
@@ -465,8 +459,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/digital-filter",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/digital-filter"
         }
       ],
       "Encoder": {
@@ -489,8 +482,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/volume",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/volume"
         }
       ],
       "VisibleInActionsList": false,
@@ -514,8 +506,7 @@
       "PropertyInspectorPath": "ui/index.html",
       "States": [
         {
-          "Image": "imgs/actions/control",
-          "TitleAlignment": "bottom"
+          "Image": "imgs/actions/control"
         }
       ],
       "VisibleInActionsList": false,
